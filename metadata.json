@@ -1,0 +1,6 @@
+{
+  "name": "ISLOM OTA POS",
+  "description": "ISLOM OTA kafesi uchun zamonaviy bulutli POS, buyurtmalar va moliya boshqaruv tizimi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

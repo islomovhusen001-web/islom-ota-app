@@ -1,0 +1,340 @@
+{
+  "entities": {
+    "AdminRegistry": {
+      "title": "AdminRegistry",
+      "description": "Authorized admin user record keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "cafeId": { "type": "string", "maxLength": 32, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "name", "cafeId", "createdAt"]
+    },
+    "StaffAccess": {
+      "title": "StaffAccess",
+      "description": "Authorized cafe device or staff member linked via invite code or admin approval.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "cafeId": { "type": "string", "maxLength": 32, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "inviteCode": { "type": "string", "maxLength": 32, "pattern": "^[A-Z0-9-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "cafeId", "inviteCode", "createdAt"]
+    },
+    "TerminalInvite": {
+      "title": "TerminalInvite",
+      "description": "Invite code created by admin to connect additional phones or tablets to ISLOM OTA POS.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "cafeId": { "type": "string", "maxLength": 32, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "code": { "type": "string", "minLength": 4, "maxLength": 20, "pattern": "^[A-Z0-9-]+$" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "isActive": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "cafeId", "code", "label", "isActive", "createdBy", "createdAt"]
+    },
+    "CafeSettings": {
+      "title": "CafeSettings",
+      "description": "Restaurant branding settings including name and logo URL.",
+      "type": "object",
+      "properties": {
+        "cafeId": { "type": "string", "maxLength": 32, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "cafeName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "logoUrl": { "type": "string", "maxLength": 250000 },
+        "currency": { "type": "string", "maxLength": 16 },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["cafeId", "cafeName", "logoUrl", "currency", "updatedBy", "updatedAt"]
+    },
+    "SecuritySettings": {
+      "title": "SecuritySettings",
+      "description": "Salted scrypt hash and state for the Admin POS lock password.",
+      "type": "object",
+      "properties": {
+        "cafeId": { "type": "string", "maxLength": 32, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "adminPasswordSet": { "type": "boolean" },
+        "adminPasswordHash": { "type": "string", "maxLength": 256 },
+        "adminPasswordSalt": { "type": "string", "maxLength": 128 },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["cafeId", "adminPasswordSet", "adminPasswordHash", "adminPasswordSalt", "updatedBy", "updatedAt"]
+    },
+    "Waiter": {
+      "title": "Waiter",
+      "description": "Waiter account managed by Admin with first-login password setup and block controls.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "cafeId": { "type": "string", "maxLength": 32, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "isActive": { "type": "boolean" },
+        "isBlocked": { "type": "boolean" },
+        "passwordSet": { "type": "boolean" },
+        "passwordHash": { "type": "string", "maxLength": 256 },
+        "passwordSalt": { "type": "string", "maxLength": 128 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "cafeId", "name", "isActive", "isBlocked", "passwordSet", "passwordHash", "passwordSalt", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Menu category for organizing cafe dishes.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "cafeId": { "type": "string", "maxLength": 32, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "sortOrder": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "cafeId", "name", "sortOrder", "isActive", "createdAt", "updatedAt"]
+    },
+    "Dish": {
+      "title": "Dish",
+      "description": "Cafe dish with price, category, availability, description, and image URL.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "cafeId": { "type": "string", "maxLength": 32, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 300 },
+        "price": { "type": "number" },
+        "categoryId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "categoryName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "imageUrl": { "type": "string", "maxLength": 250000 },
+        "isAvailable": { "type": "boolean" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "cafeId", "name", "description", "price", "categoryId", "categoryName", "imageUrl", "isAvailable", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Cafe order placed by a waiter with snapshotted item prices, status lifecycle, room/table binding, and payment method.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "cafeId": { "type": "string", "maxLength": 32, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "orderNumber": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "clientRequestId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "waiterId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "waiterName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "roomId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "roomName": { "type": "string", "maxLength": 80 },
+        "tableId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "tableSessionId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "tableNumber": { "type": "string", "maxLength": 32 },
+        "note": { "type": "string", "maxLength": 300 },
+        "items": { "type": "array" },
+        "totalAmount": { "type": "number" },
+        "status": {
+          "type": "string",
+          "enum": ["Yangi", "Tayyorlanmoqda", "Tayyor", "Yetkazildi", "To'landi", "Bekor qilindi"]
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["None", "Naqd pul", "Plastik karta", "Click", "Payme"]
+        },
+        "paymentStatus": {
+          "type": "string",
+          "enum": ["To'lanmagan", "Kutilmoqda", "To'landi"]
+        },
+        "paidAtMillis": { "type": "number" },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "cafeId", "orderNumber", "clientRequestId", "waiterId", "waiterName", "tableNumber", "note", "items", "totalAmount", "status", "paymentMethod", "paymentStatus", "paidAtMillis", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "Room": {
+      "title": "Room",
+      "description": "Dining hall or VIP room managed by admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "cafeId": { "type": "string", "maxLength": 32, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "imageUrl": { "type": "string", "maxLength": 250000 },
+        "isActive": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "cafeId", "name", "imageUrl", "isActive", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "DiningTable": {
+      "title": "DiningTable",
+      "description": "Table inside a room with seat capacity and closure flag.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "cafeId": { "type": "string", "maxLength": 32, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "roomName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "capacity": { "type": "number" },
+        "isClosed": { "type": "boolean" },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "cafeId", "roomId", "roomName", "name", "capacity", "isClosed", "sortOrder", "createdAt", "updatedAt"]
+    },
+    "TableSession": {
+      "title": "TableSession",
+      "description": "Active or closed dining session aggregating multiple orders for one table.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "cafeId": { "type": "string", "maxLength": 32, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "roomName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "tableId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "tableName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "status": { "type": "string", "enum": ["Band", "Yopilgan"] },
+        "waiterId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "waiterName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "orderCount": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "closedAtMillis": { "type": "number" },
+        "openedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "cafeId", "roomId", "roomName", "tableId", "tableName", "status", "waiterId", "waiterName", "orderCount", "totalAmount", "paidAmount", "closedAtMillis", "openedAt", "updatedAt"]
+    },
+    "OrderHistory": {
+      "title": "OrderHistory",
+      "description": "Immutable audit trail of changes and status transitions for an order.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "orderId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "cafeId": { "type": "string", "maxLength": 32, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "action": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "fromStatus": { "type": "string", "maxLength": 40 },
+        "toStatus": { "type": "string", "maxLength": 40 },
+        "actorRole": { "type": "string", "enum": ["ADMIN", "OFITSIANT", "TIZIM"] },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "note": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "orderId", "cafeId", "action", "fromStatus", "toStatus", "actorRole", "actorName", "actorUid", "note", "createdAt"]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "Cafe operating expense tracked by admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "cafeId": { "type": "string", "maxLength": 32, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "amount": { "type": "number" },
+        "category": {
+          "type": "string",
+          "enum": ["Mahsulot xaridi", "Ishchilar maoshi", "Ijara", "Elektr energiyasi", "Gaz", "Suv", "Boshqa xarajatlar"]
+        },
+        "expenseDate": { "type": "string", "maxLength": 20, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "note": { "type": "string", "maxLength": 300 },
+        "createdByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "cafeId", "title", "amount", "category", "expenseDate", "note", "createdByUid", "createdAt", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Security and operational action log across admin and waiter workflows.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "cafeId": { "type": "string", "maxLength": 32, "pattern": "^[a-zA-Z0-9_-]+$" },
+        "actorRole": { "type": "string", "enum": ["ADMIN", "OFITSIANT", "TIZIM"] },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "details": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "cafeId", "actorRole", "actorName", "actorUid", "action", "details", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRegistry" },
+      "description": "Authorized admin UIDs."
+    },
+    "/staffAccess/{uid}": {
+      "schema": { "$ref": "#/entities/StaffAccess" },
+      "description": "Authorized staff terminal UIDs linked to ISLOM OTA."
+    },
+    "/terminalInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/TerminalInvite" },
+      "description": "Invite codes for connecting multi-device waiter phones."
+    },
+    "/settings/cafe": {
+      "schema": { "$ref": "#/entities/CafeSettings" },
+      "description": "Cafe name and logo configuration."
+    },
+    "/settings/security": {
+      "schema": { "$ref": "#/entities/SecuritySettings" },
+      "description": "Salted scrypt admin lock password configuration."
+    },
+    "/waiters/{waiterId}": {
+      "schema": { "$ref": "#/entities/Waiter" },
+      "description": "Waiter accounts and password hashes."
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "Menu categories."
+    },
+    "/dishes/{dishId}": {
+      "schema": { "$ref": "#/entities/Dish" },
+      "description": "Menu items with pricing and images."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Customer orders placed by waiters."
+    },
+    "/orders/{orderId}/history/{historyId}": {
+      "schema": { "$ref": "#/entities/OrderHistory" },
+      "description": "Immutable history entries for each order."
+    },
+    "/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/Expense" },
+      "description": "Cafe expenses."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Security and operational audit log."
+    },
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/Room" },
+      "description": "Cafe dining rooms and halls."
+    },
+    "/tables/{tableId}": {
+      "schema": { "$ref": "#/entities/DiningTable" },
+      "description": "Tables belonging to cafe rooms."
+    },
+    "/tableSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/TableSession" },
+      "description": "Active and closed dining sessions for tables."
+    }
+  }
+}
