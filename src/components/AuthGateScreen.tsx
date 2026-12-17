@@ -3,12 +3,8 @@ import {
   ShieldCheck,
   UserCheck,
   KeyRound,
-  LogOut,
   Sun,
   Moon,
-  Lock,
-  ArrowRight,
-  Smartphone,
   Eye,
   EyeOff,
 } from 'lucide-react';
@@ -17,33 +13,23 @@ import { BrandMark } from './BrandMark';
 import { PWAInstallButton } from './PWAInstallButton';
 import {
   verifyInitialAdminPasscode,
-  verifyPasswordOnServer,
+  verifyPasswordLocally,
 } from '../lib/securityApi';
 import { setAdminPassword, setWaiterFirstPassword, writeAuditLog } from '../lib/posActions';
 import { Waiter } from '../types/pos';
 
 export function AuthGateScreen() {
   const {
-    authReady,
-    firebaseUser,
-    isCloudAdmin,
-    isStaffAuthorized,
-    checkingAccess,
     cafeSettings,
     securitySettings,
     waiters,
     theme,
     toggleTheme,
-    signInWithGoogle,
-    signOutCloud,
-    linkTerminalWithCode,
     setPosSession,
     pushToast,
   } = usePos();
 
   const [roleTab, setRoleTab] = useState<'ADMIN' | 'OFITSIANT'>('ADMIN');
-  const [inviteCode, setInviteCode] = useState('');
-  const [linkingDevice, setLinkingDevice] = useState(false);
 
   // Admin login / first-setup states
   const [adminInput, setAdminInput] = useState('');
@@ -67,180 +53,6 @@ export function AuthGateScreen() {
     (w) => w.id === selectedWaiterId
   );
 
-  if (!authReady || checkingAccess) {
-    return (
-      <div className="min-h-screen flex flex-col items-center justify-center bg-[#FAF7F2] dark:bg-[#070F1D] p-6">
-        <div className="w-12 h-12 rounded-2xl border-2 border-[#C99A3B] border-t-transparent animate-spin mb-4" />
-        <p className="text-sm font-medium text-[#0B172A] dark:text-[#F5EFE6]">
-          Bulutli POS tizimi yuklanmoqda...
-        </p>
-      </div>
-    );
-  }
-
-  // Step 1: Cloud Authentication (Google Sign-In)
-  if (!firebaseUser) {
-    return (
-      <div className="min-h-screen bg-[#FAF7F2] dark:bg-[#070F1D] flex flex-col justify-between p-6 md:p-10">
-        <div className="flex items-center justify-between max-w-5xl w-full mx-auto">
-          <div className="flex items-center gap-3">
-            <BrandMark logoUrl={cafeSettings.logoUrl} cafeName={cafeSettings.cafeName} size="md" />
-            <span className="font-display text-2xl font-bold tracking-tight text-[#0B172A] dark:text-[#F5EFE6]">
-              {cafeSettings.cafeName}
-            </span>
-          </div>
-          <div className="flex items-center gap-2">
-            <PWAInstallButton variant="header" />
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label="Mavzuni almashtirish"
-              className="p-2.5 rounded-xl bg-white dark:bg-[#0E1A2E] border border-[#E6DFD3] dark:border-[#1E3252] text-[#0B172A] dark:text-[#F5EFE6] hover:border-[#C99A3B] transition-colors"
-            >
-              {theme === 'dark' ? <Sun className="w-5 h-5" /> : <Moon className="w-5 h-5" />}
-            </button>
-          </div>
-        </div>
-
-        <div className="max-w-4xl w-full mx-auto my-auto py-10 grid lg:grid-cols-12 gap-8 items-stretch">
-          <div className="lg:col-span-7 bg-[#0B172A] text-[#F5EFE6] rounded-3xl p-8 md:p-10 flex flex-col justify-between border border-[#1E3252]">
-            <div>
-              <p className="text-xs font-medium tracking-wider text-[#D4AF37] uppercase mb-3">
-                Professional Kafe Boshqaruv Tizimi
-              </p>
-              <h1 className="font-display text-4xl md:text-5xl font-bold leading-tight text-white mb-4">
-                {cafeSettings.cafeName}
-              </h1>
-              <p className="text-sm md:text-base text-slate-300 leading-relaxed max-w-lg">
-                Buyurtmalar, ofitsiantlar, taomnoma narxlari, xarajatlar va moliyaviy hisobotlar
-                barcha qurilmalarda real vaqt rejimida bulut orqali sinxronlanadi.
-              </p>
-            </div>
-
-            <div className="mt-10 pt-6 border-t border-white/10 grid grid-cols-3 gap-4 text-xs text-slate-300">
-              <div>
-                <p className="font-semibold text-[#D4AF37] mb-1">Bulutli sinxronizatsiya</p>
-                <p>Barcha telefonlarda bir zumda yangilanadi</p>
-              </div>
-              <div>
-                <p className="font-semibold text-[#D4AF37] mb-1">Rollar himoyasi</p>
-                <p>Admin va ofitsiant huquqlari alohida</p>
-              </div>
-              <div>
-                <p className="font-semibold text-[#D4AF37] mb-1">Aniq moliya</p>
-                <p>PDF va Excel hisobotlar bir tugmada</p>
-              </div>
-            </div>
-          </div>
-
-          <div className="lg:col-span-5 bg-white dark:bg-[#0E1A2E] rounded-3xl p-8 border border-[#E6DFD3] dark:border-[#1E3252] flex flex-col justify-center">
-            <div className="flex justify-center mb-6">
-              <BrandMark logoUrl={cafeSettings.logoUrl} cafeName={cafeSettings.cafeName} size="lg" />
-            </div>
-            <h2 className="font-display text-2xl font-bold text-center text-[#0B172A] dark:text-[#F5EFE6] mb-2">
-              Bulutli tizimga kirish
-            </h2>
-            <p className="text-sm text-center text-slate-600 dark:text-slate-300 mb-6">
-              Ma’lumotlarni xavfsiz sinxronlash uchun Google hisobingiz orqali ulaning.
-            </p>
-            <button
-              type="button"
-              onClick={signInWithGoogle}
-              className="w-full py-3.5 px-5 rounded-xl bg-[#0B172A] dark:bg-[#C99A3B] text-white dark:text-[#0B172A] font-semibold text-sm flex items-center justify-center gap-3 hover:opacity-95 active:scale-[0.99] transition-all cursor-pointer"
-            >
-              <Lock className="w-4 h-4" />
-              <span>Google orqali ulanish</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
-        <footer className="text-center text-xs text-slate-500 dark:text-slate-400">
-          {cafeSettings.cafeName} · Xavfsiz bulutli POS platformasi
-        </footer>
-      </div>
-    );
-  }
-
-  // Step 2: If signed in with another Google account not yet linked to ISLOM OTA cafe
-  if (!isStaffAuthorized) {
-    const handleLinkSubmit = async (e: React.FormEvent) => {
-      e.preventDefault();
-      setAdminError('');
-      setLinkingDevice(true);
-      try {
-        await linkTerminalWithCode(inviteCode);
-      } catch (err) {
-        setAdminError(err instanceof Error ? err.message : 'Kod tekshirilmadi.');
-      } finally {
-        setLinkingDevice(false);
-      }
-    };
-
-    return (
-      <div className="min-h-screen bg-[#FAF7F2] dark:bg-[#070F1D] flex items-center justify-center p-6">
-        <div className="max-w-md w-full bg-white dark:bg-[#0E1A2E] border border-[#E6DFD3] dark:border-[#1E3252] rounded-3xl p-8">
-          <div className="flex items-center justify-between mb-6">
-            <div className="flex items-center gap-3">
-              <BrandMark logoUrl={cafeSettings.logoUrl} cafeName={cafeSettings.cafeName} size="sm" />
-              <span className="font-display text-xl font-bold text-[#0B172A] dark:text-[#F5EFE6]">
-                {cafeSettings.cafeName}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={signOutCloud}
-              className="text-xs text-slate-500 hover:text-red-600 flex items-center gap-1 cursor-pointer"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-              Chiqish
-            </button>
-          </div>
-
-          <div className="w-12 h-12 rounded-2xl bg-[#FAF7F2] dark:bg-[#132645] text-[#C99A3B] flex items-center justify-center mb-4">
-            <Smartphone className="w-6 h-6" />
-          </div>
-          <h2 className="font-display text-2xl font-bold text-[#0B172A] dark:text-[#F5EFE6] mb-2">
-            Qurilmani kafega ulash
-          </h2>
-          <p className="text-sm text-slate-600 dark:text-slate-300 mb-5">
-            Siz <span className="font-medium text-[#0B172A] dark:text-white">{firebaseUser.email}</span>{' '}
-            sifatida kirdingiz. Ofitsiant terminalini ulash uchun Admin bergan ulanish kodini kiriting.
-          </p>
-
-          <form onSubmit={handleLinkSubmit} className="space-y-4">
-            <div>
-              <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">
-                Terminal ulanish kodi (Masalan: OTA-4821)
-              </label>
-              <input
-                type="text"
-                value={inviteCode}
-                onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
-                placeholder="OTA-XXXX"
-                required
-                className="w-full px-4 py-3 rounded-xl bg-[#FAF7F2] dark:bg-[#070F1D] border border-[#E6DFD3] dark:border-[#1E3252] text-sm font-mono-num uppercase focus:outline-none focus:border-[#C99A3B]"
-              />
-            </div>
-
-            {adminError && (
-              <p className="text-xs text-red-600 dark:text-red-400 font-medium">{adminError}</p>
-            )}
-
-            <button
-              type="submit"
-              disabled={linkingDevice}
-              className="w-full py-3 rounded-xl bg-[#0B172A] dark:bg-[#C99A3B] text-white dark:text-[#0B172A] text-sm font-semibold hover:opacity-95 disabled:opacity-60 cursor-pointer"
-            >
-              {linkingDevice ? 'Tekshirilmoqda...' : 'Kafega ulanish'}
-            </button>
-          </form>
-        </div>
-      </div>
-    );
-  }
-
-  // Step 3: POS Role Lock Screen (ADMIN & OFITSIANT)
   const handleAdminInitialVerify = async (e: React.FormEvent) => {
     e.preventDefault();
     setAdminError('');
@@ -285,7 +97,7 @@ export function AuthGateScreen() {
 
     setAdminSubmitting(true);
     try {
-      const displayName = firebaseUser.displayName || 'Bosh Admin';
+      const displayName = 'Bosh Admin';
       await setAdminPassword(adminNewPwd, displayName);
       setNeedsAdminNewPassword(false);
       setAdminNewPwd('');
@@ -308,7 +120,7 @@ export function AuthGateScreen() {
     setAdminError('');
     setAdminSubmitting(true);
     try {
-      const result = await verifyPasswordOnServer(
+      const result = await verifyPasswordLocally(
         adminInput,
         securitySettings.adminPasswordHash,
         securitySettings.adminPasswordSalt,
@@ -325,13 +137,13 @@ export function AuthGateScreen() {
         );
         return;
       }
-      const displayName = firebaseUser.displayName || 'Bosh Admin';
+      const displayName = 'Bosh Admin';
       setAdminInput('');
       await writeAuditLog({
         actorRole: 'ADMIN',
         actorName: displayName,
         action: 'Admin tizimga kirdi',
-        details: `${firebaseUser.email} orqali admin paneliga kirildi.`,
+        details: 'Admin paneliga xavfsiz kirish amalga oshirildi.',
       });
       setPosSession({ role: 'ADMIN', displayName });
     } catch (err) {
@@ -374,7 +186,7 @@ export function AuthGateScreen() {
           message: 'Shaxsiy parolingiz xavfsiz saqlandi.',
         });
       } else {
-        const result = await verifyPasswordOnServer(
+        const result = await verifyPasswordLocally(
           waiterPwd,
           selectedWaiter.passwordHash,
           selectedWaiter.passwordSalt,
@@ -422,9 +234,6 @@ export function AuthGateScreen() {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <span className="hidden md:inline text-xs text-slate-500 dark:text-slate-400 mr-1">
-            {firebaseUser.email}
-          </span>
           <PWAInstallButton variant="compact" />
           <button
             type="button"
@@ -433,14 +242,6 @@ export function AuthGateScreen() {
             className="p-2.5 rounded-xl bg-white dark:bg-[#0E1A2E] border border-[#E6DFD3] dark:border-[#1E3252] text-[#0B172A] dark:text-[#F5EFE6] hover:border-[#C99A3B] transition-colors cursor-pointer"
           >
             {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-          </button>
-          <button
-            type="button"
-            onClick={signOutCloud}
-            className="px-3.5 py-2.5 rounded-xl bg-white dark:bg-[#0E1A2E] border border-[#E6DFD3] dark:border-[#1E3252] text-xs font-medium text-slate-700 dark:text-slate-200 hover:border-red-400 hover:text-red-600 transition-colors flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            <span>Hisobdan chiqish</span>
           </button>
         </div>
       </header>
@@ -494,21 +295,12 @@ export function AuthGateScreen() {
           </div>
 
           {roleTab === 'ADMIN' ? (
-            !isCloudAdmin ? (
-              <div className="p-5 rounded-2xl bg-[#FAF7F2] dark:bg-[#070F1D] border border-[#E6DFD3] dark:border-[#1E3252] text-center">
-                <Lock className="w-8 h-8 text-[#C99A3B] mx-auto mb-3" />
-                <p className="text-sm font-semibold text-[#0B172A] dark:text-[#F5EFE6] mb-1">
-                  Admin paneliga ruxsat yo‘q
-                </p>
-                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                  Ushbu Google hisobi faqat ofitsiant terminali sifatida ulangan. Admin bo‘limiga
-                  faqat kafe egasining Google hisobi orqali kirish mumkin.
-                </p>
-              </div>
-            ) : !securitySettings.adminPasswordSet && !needsAdminNewPassword ? (
+            !securitySettings.adminPasswordSet && !needsAdminNewPassword ? (
               <form onSubmit={handleAdminInitialVerify} className="space-y-4">
                 <div className="p-3.5 rounded-xl bg-[#FAF7F2] dark:bg-[#070F1D] border border-[#E6DFD3] dark:border-[#1E3252] text-xs text-slate-600 dark:text-slate-300">
-                  Birinchi kirish uchun boshlang‘ich admin parolini kiriting (standart: <strong className="font-mono-num text-[#0B172A] dark:text-[#D4AF37]">5555</strong>). Kirgandan so‘ng yangi parol yaratish majburiy bo‘ladi.
+                  Birinchi kirish uchun boshlang‘ich admin parolini kiriting (standart:{' '}
+                  <strong className="font-mono-num text-[#0B172A] dark:text-[#D4AF37]">5555</strong>
+                  ). Kirgandan so‘ng yangi parol yaratish majburiy bo‘ladi.
                 </div>
 
                 <div>
@@ -550,7 +342,8 @@ export function AuthGateScreen() {
             ) : !securitySettings.adminPasswordSet && needsAdminNewPassword ? (
               <form onSubmit={handleAdminSetFirstPassword} className="space-y-4">
                 <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 text-xs text-amber-900 dark:text-amber-200">
-                  Xavfsizlik talabi: boshlang‘ich kod o‘rniga o‘zingizning doimiy maxfiy Admin parolingizni o‘rnating.
+                  Xavfsizlik talabi: boshlang‘ich kod o‘rniga o‘zingizning doimiy maxfiy Admin
+                  parolingizni o‘rnating.
                 </div>
 
                 <div>
@@ -650,7 +443,8 @@ export function AuthGateScreen() {
                     Faol ofitsiantlar topilmadi
                   </p>
                   <p className="text-xs text-slate-600 dark:text-slate-300">
-                    Ofitsiant hisobini faqat Admin panelidagi «Ofitsiantlar» bo‘limidan qo‘shish mumkin.
+                    Ofitsiant hisobini faqat Admin panelidagi «Ofitsiantlar» bo‘limidan qo‘shish
+                    mumkin.
                   </p>
                 </div>
               ) : (
@@ -698,7 +492,8 @@ export function AuthGateScreen() {
                     <>
                       {!selectedWaiter.passwordSet && (
                         <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 text-xs text-amber-900 dark:text-amber-200">
-                          Birinchi kirish: {selectedWaiter.name}, o‘zingiz uchun shaxsiy parol o‘rnating.
+                          Birinchi kirish: {selectedWaiter.name}, o‘zingiz uchun shaxsiy parol
+                          o‘rnating.
                         </div>
                       )}
 
@@ -720,7 +515,11 @@ export function AuthGateScreen() {
                             onClick={() => setShowWaiterPwd((s) => !s)}
                             className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
                           >
-                            {showWaiterPwd ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                            {showWaiterPwd ? (
+                              <EyeOff className="w-4 h-4" />
+                            ) : (
+                              <Eye className="w-4 h-4" />
+                            )}
                           </button>
                         </div>
                       </div>
@@ -744,7 +543,9 @@ export function AuthGateScreen() {
                   )}
 
                   {waiterError && (
-                    <p className="text-xs font-medium text-red-600 dark:text-red-400">{waiterError}</p>
+                    <p className="text-xs font-medium text-red-600 dark:text-red-400">
+                      {waiterError}
+                    </p>
                   )}
 
                   <button
@@ -769,7 +570,7 @@ export function AuthGateScreen() {
       </main>
 
       <footer className="text-center text-xs text-slate-500 dark:text-slate-400">
-        {cafeSettings.cafeName} · Real vaqt bulutli sinxronizatsiya faol
+        {cafeSettings.cafeName} · Tezkor avtonom POS tizimi
       </footer>
     </div>
   );

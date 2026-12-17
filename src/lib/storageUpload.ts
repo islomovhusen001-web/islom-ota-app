@@ -1,12 +1,9 @@
-import { ref, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { storage } from './firebase';
-
 async function compressImageFile(
   file: File,
   maxWidth: number,
   maxHeight: number,
-  quality = 0.82
-): Promise<{ blob: Blob; dataUrl: string }> {
+  quality = 0.75
+): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error('Rasmni o‘qib bo‘lmadi.'));
@@ -16,8 +13,8 @@ async function compressImageFile(
       img.onload = () => {
         let { width, height } = img;
         const ratio = Math.min(maxWidth / width, maxHeight / height, 1);
-        width = Math.round(width * ratio);
-        height = Math.round(height * ratio);
+        width = Math.max(1, Math.round(width * ratio));
+        height = Math.max(1, Math.round(height * ratio));
 
         const canvas = document.createElement('canvas');
         canvas.width = width;
@@ -28,18 +25,7 @@ async function compressImageFile(
           return;
         }
         ctx.drawImage(img, 0, 0, width, height);
-        const dataUrl = canvas.toDataURL('image/jpeg', quality);
-        canvas.toBlob(
-          (blob) => {
-            if (!blob) {
-              reject(new Error('Rasmni siqib bo‘lmadi.'));
-              return;
-            }
-            resolve({ blob, dataUrl });
-          },
-          'image/jpeg',
-          quality
-        );
+        resolve(canvas.toDataURL('image/jpeg', quality));
       };
       img.src = String(reader.result);
     };
@@ -50,33 +36,17 @@ async function compressImageFile(
 export async function uploadCafeImage(
   file: File,
   folder: 'dishes' | 'branding' | 'rooms',
-  id: string
-): Promise<{ url: string; source: 'firebase-storage' | 'compressed-cloud' }> {
-  const maxDim = folder === 'branding' ? 420 : 720;
-  const { blob, dataUrl } = await compressImageFile(file, maxDim, maxDim, 0.8);
+  _id: string
+): Promise<{ url: string; source: 'local-storage' }> {
+  const maxDim = folder === 'branding' ? 360 : 520;
+  let dataUrl = await compressImageFile(file, maxDim, maxDim, 0.74);
 
-  try {
-    const storageRef = ref(storage, `islom_ota/${folder}/${id}_${Date.now()}.jpg`);
-    const uploadTask = uploadBytes(storageRef, blob, {
-      contentType: 'image/jpeg',
-    });
-
-    const timeoutPromise = new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error('Storage timeout')), 7000)
-    );
-
-    await Promise.race([uploadTask, timeoutPromise]);
-    const downloadUrl = await getDownloadURL(storageRef);
-    return { url: downloadUrl, source: 'firebase-storage' };
-  } catch {
-    // Fallback to compact JPEG data URL strictly bounded below Firestore rules limit (250,000 chars)
-    if (dataUrl.length <= 240000) {
-      return { url: dataUrl, source: 'compressed-cloud' };
-    }
-    const smaller = await compressImageFile(file, 480, 480, 0.65);
-    if (smaller.dataUrl.length > 240000) {
-      throw new Error('Rasm hajmi juda katta. Kichikroq rasm tanlang.');
-    }
-    return { url: smaller.dataUrl, source: 'compressed-cloud' };
+  if (dataUrl.length > 200_000) {
+    dataUrl = await compressImageFile(file, 400, 400, 0.6);
   }
+  if (dataUrl.length > 220_000) {
+    throw new Error('Rasm hajmi juda katta. Kichikroq rasm tanlang.');
+  }
+
+  return { url: dataUrl, source: 'local-storage' };
 }

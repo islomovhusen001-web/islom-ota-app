@@ -8,15 +8,14 @@ import { AdminShell } from './components/admin/AdminShell';
 import { WaiterPosView } from './components/waiter/WaiterPosView';
 
 function PosRouter() {
-  const { authReady, firebaseUser, isStaffAuthorized, checkingAccess, posSession, isCloudAdmin } =
-    usePos();
+  const { posSession } = usePos();
 
-  if (!authReady || checkingAccess || !firebaseUser || !isStaffAuthorized || !posSession) {
+  if (!posSession) {
     return <AuthGateScreen />;
   }
 
   // Enforce strict role separation: Waiters can NEVER render AdminShell
-  if (posSession.role === 'ADMIN' && isCloudAdmin) {
+  if (posSession.role === 'ADMIN') {
     return <AdminShell />;
   }
 

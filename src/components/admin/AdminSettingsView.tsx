@@ -4,7 +4,7 @@ import { usePos } from '../../context/PosContext';
 import { BrandMark } from '../BrandMark';
 import { setAdminPassword, updateCafeBranding } from '../../lib/posActions';
 import { uploadCafeImage } from '../../lib/storageUpload';
-import { verifyPasswordOnServer } from '../../lib/securityApi';
+import { verifyPasswordLocally } from '../../lib/securityApi';
 import { formatDateTime } from '../../lib/format';
 
 export function AdminSettingsView() {
@@ -55,7 +55,7 @@ export function AdminSettingsView() {
       pushToast({
         type: 'success',
         title: 'Kafe sozlamalari saqlandi',
-        message: 'Barcha qurilmalarda darhol yangilandi.',
+        message: 'Barcha bo‘limlarda darhol yangilandi.',
       });
     } catch (err) {
       pushToast({
@@ -82,7 +82,7 @@ export function AdminSettingsView() {
 
     setSavingPwd(true);
     try {
-      const verifyRes = await verifyPasswordOnServer(
+      const verifyRes = await verifyPasswordLocally(
         currentPwd,
         securitySettings.adminPasswordHash,
         securitySettings.adminPasswordSalt,
@@ -140,7 +140,7 @@ export function AdminSettingsView() {
                 />
               </label>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                PNG yoki JPG formatidagi logotip bulutga yuklanadi.
+                PNG yoki JPG formatidagi logotip saqlanadi.
               </p>
             </div>
           </div>

@@ -92,10 +92,7 @@ export function AdminMenuView() {
       pushToast({
         type: 'success',
         title: 'Rasm yuklandi',
-        message:
-          res.source === 'firebase-storage'
-            ? 'Rasm Firebase Storage bulutiga saqlandi.'
-            : 'Rasm bulutli sinxronizatsiya uchun tayyorlandi.',
+        message: 'Rasm menyu uchun tayyorlandi va saqlandi.',
       });
     } catch (err) {
       pushToast({
@@ -486,7 +483,7 @@ export function AdminMenuView() {
 
               <div>
                 <label className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-2">
-                  Taom rasmi (Bulutga yuklash yoki tayyor galereyadan tanlash)
+                  Taom rasmi (Fayldan yuklash yoki tayyor galereyadan tanlash)
                 </label>
                 <div className="flex items-center gap-4">
                   <div className="w-24 h-20 rounded-xl overflow-hidden shrink-0 border border-[#E6DFD3] dark:border-[#1E3252]">

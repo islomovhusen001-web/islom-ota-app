@@ -1,16 +1,18 @@
 import {
-  collection,
-  doc,
-  getDoc,
-  getDocs,
-  limit,
-  query,
-  serverTimestamp,
-  where,
-  writeBatch,
-} from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from './firebase';
-import { CAFE_ID } from '../types/pos';
+  AuditLog,
+  CAFE_ID,
+  CafeSettings,
+  Category,
+  DiningTable,
+  Dish,
+  Expense,
+  Order,
+  OrderHistoryEntry,
+  Room,
+  SecuritySettings,
+  TableSession,
+  Waiter,
+} from '../types/pos';
 
 export const DEFAULT_LOGO_PATH = '/src/assets/images/islom_ota_logo_1797503275613.jpg';
 
@@ -46,7 +48,8 @@ export const STARTER_DISHES = [
   {
     id: 'dish_toshkent_osh',
     name: "Toshkent To'y Oshi",
-    description: "Sariq sabzi, no'xat, mayiz, sarimsoq va yumshoq mol go'shtidan tayyorlangan haqiqiy o'zbek oshi.",
+    description:
+      "Sariq sabzi, no'xat, mayiz, sarimsoq va yumshoq mol go'shtidan tayyorlangan haqiqiy o'zbek oshi.",
     price: 48000,
     categoryId: 'cat_osh',
     categoryName: 'Osh',
@@ -56,7 +59,8 @@ export const STARTER_DISHES = [
   {
     id: 'dish_qoy_shashlik',
     name: "Qo'y go'shtidan Jaz Kabob",
-    description: "Ko'mirda pishirilgan barra qo'y go'shti, piyoz halqalari va sumak bilan tortiladi.",
+    description:
+      "Ko'mirda pishirilgan barra qo'y go'shti, piyoz halqalari va sumak bilan tortiladi.",
     price: 54000,
     categoryId: 'cat_kabob',
     categoryName: 'Kaboblar',
@@ -66,7 +70,8 @@ export const STARTER_DISHES = [
   {
     id: 'dish_qaynatma_shorva',
     name: "Qaynatma Sho'rva",
-    description: "Suyakli qo'y go'shti, kartoshka, sabzi va ko'katlar bilan qaynatilgan shifobaxsh sho'rva.",
+    description:
+      "Suyakli qo'y go'shti, kartoshka, sabzi va ko'katlar bilan qaynatilgan shifobaxsh sho'rva.",
     price: 38000,
     categoryId: 'cat_shorva',
     categoryName: "Sho'rvalar",
@@ -76,7 +81,8 @@ export const STARTER_DISHES = [
   {
     id: 'dish_achichuk',
     name: 'Achichuk Salati',
-    description: 'Yangi uzilgan pishgan pomidor, qizil piyoz, achchiq qalampir va rayhon yaproqlari.',
+    description:
+      'Yangi uzilgan pishgan pomidor, qizil piyoz, achchiq qalampir va rayhon yaproqlari.',
     price: 18000,
     categoryId: 'cat_salat',
     categoryName: 'Salatlar',
@@ -106,7 +112,8 @@ export const STARTER_DISHES = [
   {
     id: 'dish_pahlava',
     name: 'Pista va Asalli Pahlava',
-    description: 'Qatlamali xamir, tabiiy asal va maydalangan xandon pista bilan pishirilgan shirinlik.',
+    description:
+      'Qatlamali xamir, tabiiy asal va maydalangan xandon pista bilan pishirilgan shirinlik.',
     price: 24000,
     categoryId: 'cat_shirinlik',
     categoryName: 'Shirinliklar',
@@ -115,132 +122,108 @@ export const STARTER_DISHES = [
   },
 ];
 
-let initInFlight: Promise<void> | null = null;
+export interface PosDatabase {
+  cafeSettings: CafeSettings;
+  securitySettings: SecuritySettings;
+  waiters: Waiter[];
+  categories: Category[];
+  dishes: Dish[];
+  rooms: Room[];
+  tables: DiningTable[];
+  tableSessions: TableSession[];
+  orders: Order[];
+  orderHistory: Record<string, OrderHistoryEntry[]>;
+  expenses: Expense[];
+  auditLogs: AuditLog[];
+}
 
-export async function ensureInitialWorkspaceData(uid: string): Promise<void> {
-  if (initInFlight) return initInFlight;
+export function createSeedDatabase(): PosDatabase {
+  const now = Date.now();
 
-  initInFlight = (async () => {
-    try {
-      const cafeRef = doc(db, 'settings', 'cafe');
-      const secRef = doc(db, 'settings', 'security');
-      const [cafeSnap, secSnap, catSnap, roomSnap] = await Promise.all([
-        getDoc(cafeRef),
-        getDoc(secRef),
-        getDocs(query(collection(db, 'categories'), where('cafeId', '==', CAFE_ID), limit(1))),
-        getDocs(query(collection(db, 'rooms'), where('cafeId', '==', CAFE_ID), limit(1))),
-      ]);
+  const cafeSettings: CafeSettings = {
+    cafeId: CAFE_ID,
+    cafeName: 'ISLOM OTA',
+    logoUrl: DEFAULT_LOGO_PATH,
+    currency: "so'm",
+    updatedBy: 'Tizim',
+    updatedAt: now,
+  };
 
-      const batch = writeBatch(db);
-      let hasWrites = false;
+  const securitySettings: SecuritySettings = {
+    cafeId: CAFE_ID,
+    adminPasswordSet: false,
+    adminPasswordHash: '',
+    adminPasswordSalt: '',
+    updatedBy: 'Tizim',
+    updatedAt: now,
+  };
 
-      if (!cafeSnap.exists()) {
-        batch.set(cafeRef, {
-          cafeId: CAFE_ID,
-          cafeName: 'ISLOM OTA',
-          logoUrl: DEFAULT_LOGO_PATH,
-          currency: "so'm",
-          updatedBy: uid,
-          updatedAt: serverTimestamp(),
-        });
-        hasWrites = true;
-      }
+  const categories: Category[] = DEFAULT_CATEGORIES.map((c) => ({
+    id: c.id,
+    cafeId: CAFE_ID,
+    name: c.name,
+    sortOrder: c.sortOrder,
+    isActive: true,
+    createdAt: now,
+    updatedAt: now,
+  }));
 
-      if (!secSnap.exists()) {
-        batch.set(secRef, {
-          cafeId: CAFE_ID,
-          adminPasswordSet: false,
-          adminPasswordHash: '',
-          adminPasswordSalt: '',
-          updatedBy: uid,
-          updatedAt: serverTimestamp(),
-        });
-        hasWrites = true;
-      }
+  const dishes: Dish[] = STARTER_DISHES.map((d) => ({
+    id: d.id,
+    cafeId: CAFE_ID,
+    name: d.name,
+    description: d.description,
+    price: d.price,
+    categoryId: d.categoryId,
+    categoryName: d.categoryName,
+    imageUrl: d.imageUrl,
+    isAvailable: d.isAvailable,
+    updatedBy: 'Tizim',
+    createdAt: now,
+    updatedAt: now,
+  }));
 
-      if (catSnap.empty) {
-        for (const cat of DEFAULT_CATEGORIES) {
-          batch.set(doc(db, 'categories', cat.id), {
-            id: cat.id,
-            cafeId: CAFE_ID,
-            name: cat.name,
-            sortOrder: cat.sortOrder,
-            isActive: true,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-        }
-        hasWrites = true;
-      }
+  const rooms: Room[] = STARTER_ROOMS.map((r) => ({
+    id: r.id,
+    cafeId: CAFE_ID,
+    name: r.name,
+    imageUrl: '',
+    isActive: true,
+    sortOrder: r.sortOrder,
+    createdAt: now,
+    updatedAt: now,
+  }));
 
-      if (roomSnap.empty) {
-        for (const room of STARTER_ROOMS) {
-          batch.set(doc(db, 'rooms', room.id), {
-            id: room.id,
-            cafeId: CAFE_ID,
-            name: room.name,
-            imageUrl: '',
-            isActive: true,
-            sortOrder: room.sortOrder,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-        }
-        hasWrites = true;
-      }
-
-      if (hasWrites) {
-        await batch.commit();
-      }
-
-      if (catSnap.empty) {
-        const dishBatch = writeBatch(db);
-        for (const dish of STARTER_DISHES) {
-          dishBatch.set(doc(db, 'dishes', dish.id), {
-            id: dish.id,
-            cafeId: CAFE_ID,
-            name: dish.name,
-            description: dish.description,
-            price: dish.price,
-            categoryId: dish.categoryId,
-            categoryName: dish.categoryName,
-            imageUrl: dish.imageUrl,
-            isAvailable: dish.isAvailable,
-            updatedBy: uid,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-        }
-        await dishBatch.commit();
-      }
-
-      if (roomSnap.empty) {
-        const tableBatch = writeBatch(db);
-        for (const room of STARTER_ROOMS) {
-          for (let i = 1; i <= room.tableCount; i++) {
-            const tableId = `tbl_${room.id.replace('room_', '')}_${i}`;
-            tableBatch.set(doc(db, 'tables', tableId), {
-              id: tableId,
-              cafeId: CAFE_ID,
-              roomId: room.id,
-              roomName: room.name,
-              name: `${i}-stol`,
-              capacity: room.defaultCapacity,
-              isClosed: false,
-              sortOrder: i,
-              createdAt: serverTimestamp(),
-              updatedAt: serverTimestamp(),
-            });
-          }
-        }
-        await tableBatch.commit();
-      }
-    } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, 'settings/cafe');
-    } finally {
-      initInFlight = null;
+  const tables: DiningTable[] = [];
+  for (const r of STARTER_ROOMS) {
+    for (let i = 1; i <= r.tableCount; i++) {
+      tables.push({
+        id: `tbl_${r.id.replace('room_', '')}_${i}`,
+        cafeId: CAFE_ID,
+        roomId: r.id,
+        roomName: r.name,
+        name: `${i}-stol`,
+        capacity: r.defaultCapacity,
+        isClosed: false,
+        sortOrder: i,
+        createdAt: now,
+        updatedAt: now,
+      });
     }
-  })();
+  }
 
-  return initInFlight;
+  return {
+    cafeSettings,
+    securitySettings,
+    waiters: [],
+    categories,
+    dishes,
+    rooms,
+    tables,
+    tableSessions: [],
+    orders: [],
+    orderHistory: {},
+    expenses: [],
+    auditLogs: [],
+  };
 }

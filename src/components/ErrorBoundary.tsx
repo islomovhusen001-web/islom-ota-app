@@ -18,12 +18,8 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
 
   render() {
     if (this.state.hasError) {
-      let friendly = 'Tizim bilan bog‘lanishda kutilmagan xatolik yuz berdi.';
-      if (this.state.message.includes('Missing or insufficient permissions')) {
-        friendly = 'Ushbu amal uchun ruxsat yetarli emas yoki ma’lumotlar bazasi qoidalari rad etdi.';
-      } else if (this.state.message.includes('Quota exceeded')) {
-        friendly = 'Kunlik bulutli ma’lumotlar bazasi limiti tugadi. Ertangi kundan yangilanadi.';
-      }
+      const friendly =
+        this.state.message || 'Tizim ishlashida kutilmagan xatolik yuz berdi.';
 
       return (
         <div className="min-h-screen flex items-center justify-center bg-[#FAF7F2] dark:bg-[#070F1D] p-6">

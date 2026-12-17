@@ -13,19 +13,16 @@ import {
   UtensilsCrossed,
   Armchair,
   Users,
-  Clock,
-  WifiOff,
   Receipt,
   ArrowRight,
-  RefreshCw,
 } from 'lucide-react';
 import { usePos } from '../../context/PosContext';
 import { BrandMark, DishImage } from '../BrandMark';
 import { PWAInstallButton } from '../PWAInstallButton';
-import { formatCurrency, formatDateTime, generateSafeId, sanitizeText } from '../../lib/format';
+import { formatCurrency, formatDateTime, generateSafeId } from '../../lib/format';
 import { computeTableRuntimeState, getTableStatusMeta } from '../../lib/tableStatus';
 import { submitWaiterOrder } from '../../lib/posActions';
-import { DiningTable, Dish, OrderItem, Room } from '../../types/pos';
+import { DiningTable, Dish, Room } from '../../types/pos';
 
 type WaiterTab = 'TABLES' | 'MENU' | 'CART' | 'MY_ORDERS';
 
@@ -44,12 +41,6 @@ export function WaiterPosView() {
     toggleTheme,
     lockPosSession,
     pushToast,
-    isOnline,
-    offlineQueue,
-    queueOrderOffline,
-    cancelOfflineQueuedOrder,
-    syncOfflineQueue,
-    syncingOffline,
   } = usePos();
 
   const [tab, setTab] = useState<WaiterTab>('TABLES');
@@ -146,11 +137,6 @@ export function WaiterPosView() {
     return orders.filter((o) => o.waiterId === currentWaiter.id);
   }, [orders, currentWaiter]);
 
-  const myOfflineQueue = useMemo(() => {
-    if (!currentWaiter) return [];
-    return offlineQueue.filter((q) => q.waiterId === currentWaiter.id);
-  }, [offlineQueue, currentWaiter]);
-
   const addDish = (dish: Dish) => {
     if (!dish.isAvailable) return;
     setCartQuantities((prev) => ({
@@ -210,49 +196,6 @@ export function WaiterPosView() {
     if (cartItems.length === 0 || submitting) return;
 
     const existingSessionId = selectedTableRuntime?.activeSession?.id;
-
-    // Explicit Offline Queue path when offline (never falsely confirm as sent)
-    if (!isOnline) {
-      const snapshotItems: OrderItem[] = cartItems.map((entry) => {
-        const qty = Math.max(1, Math.min(200, Math.round(entry.quantity)));
-        const unitPrice = Math.max(0, Math.round(entry.dish.price));
-        return {
-          dishId: entry.dish.id,
-          dishName: sanitizeText(entry.dish.name, 100),
-          unitPrice,
-          quantity: qty,
-          lineTotal: unitPrice * qty,
-        };
-      });
-
-      queueOrderOffline({
-        clientRequestId,
-        waiterId: currentWaiter.id,
-        waiterName: currentWaiter.name,
-        roomId: selectedTableRoom.id,
-        roomName: selectedTableRoom.name,
-        tableId: selectedTable.id,
-        tableName: selectedTable.name,
-        existingSessionId,
-        note: orderNote,
-        items: snapshotItems,
-        totalAmount: cartTotalAmount,
-        createdAtIso: new Date().toISOString(),
-      });
-
-      setCartQuantities({});
-      setOrderNote('');
-      setClientRequestId(generateSafeId('ord'));
-      setTab('MY_ORDERS');
-
-      pushToast({
-        type: 'warning',
-        title: 'Oflayn navbatga saqlandi',
-        message:
-          'Internet yo‘qligi sababli buyurtma hali bulutga yuborilmadi. Aloqa tiklanganda avtomatik yuboriladi.',
-      });
-      return;
-    }
 
     setSubmitting(true);
     try {
@@ -452,15 +395,13 @@ export function WaiterPosView() {
           onClick={handleConfirmOrder}
           className="w-full h-12 rounded-xl bg-[#0B172A] dark:bg-[#C99A3B] text-white dark:text-[#0B172A] font-semibold text-sm flex items-center justify-center gap-2 hover:opacity-95 active:scale-[0.99] transition-all disabled:opacity-50 cursor-pointer"
         >
-          {!isOnline ? <WifiOff className="w-4 h-4" /> : <Send className="w-4 h-4" />}
+          <Send className="w-4 h-4" />
           <span>
             {submitting
               ? 'Yuborilmoqda...'
-              : !isOnline
-                ? 'Oflayn navbatga saqlash'
-                : selectedTableRuntime && selectedTableRuntime.orderCount > 0
-                  ? 'Stolga qo‘shimcha buyurtma yuborish'
-                  : 'Buyurtmani tasdiqlash'}
+              : selectedTableRuntime && selectedTableRuntime.orderCount > 0
+                ? 'Stolga qo‘shimcha buyurtma yuborish'
+                : 'Buyurtmani tasdiqlash'}
           </span>
         </button>
       </div>
@@ -517,7 +458,7 @@ export function WaiterPosView() {
                   : 'text-slate-600 dark:text-slate-300'
               }`}
             >
-              Buyurtmalarim ({myOrders.length + myOfflineQueue.length})
+              Buyurtmalarim ({myOrders.length})
             </button>
           </div>
 
@@ -835,75 +776,9 @@ export function WaiterPosView() {
             <h2 className="font-display text-2xl font-bold text-[#0B172A] dark:text-[#F5EFE6]">
               Mening buyurtmalarim
             </h2>
-            {myOfflineQueue.length > 0 && isOnline && (
-              <button
-                type="button"
-                onClick={syncOfflineQueue}
-                disabled={syncingOffline}
-                className="px-3.5 py-2 rounded-xl bg-[#0B172A] dark:bg-[#C99A3B] text-white dark:text-[#0B172A] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${syncingOffline ? 'animate-spin' : ''}`} />
-                <span>Navbatni yuborish</span>
-              </button>
-            )}
           </div>
 
-          {/* Pending Offline Queue Items (explicitly marked unconfirmed) */}
-          {myOfflineQueue.length > 0 && (
-            <div className="space-y-2.5">
-              <p className="text-xs font-bold text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
-                <Clock className="w-3.5 h-3.5" />
-                <span>Navbatdagi buyurtmalar (Hali tasdiqlanmagan — internet kutilmoqda)</span>
-              </p>
-              {myOfflineQueue.map((q) => (
-                <div
-                  key={q.clientRequestId}
-                  className="bg-amber-50/70 dark:bg-amber-950/20 border border-amber-300 dark:border-amber-800/60 rounded-2xl p-4 space-y-2"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <p className="text-sm font-bold text-[#0B172A] dark:text-[#F5EFE6]">
-                        {q.roomName} · {q.tableName}
-                      </p>
-                      <p className="text-[11px] text-amber-800 dark:text-amber-300">
-                        Navbatda (Yuborilmagan) · {new Date(q.createdAtIso).toLocaleTimeString('uz-UZ')}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => cancelOfflineQueuedOrder(q.clientRequestId)}
-                      className="text-xs text-rose-600 font-semibold cursor-pointer"
-                    >
-                      Bekor qilish
-                    </button>
-                  </div>
-                  <div className="text-xs text-slate-700 dark:text-slate-300 space-y-1">
-                    {q.items.map((it, i) => (
-                      <div key={i} className="flex justify-between font-mono-num">
-                        <span>
-                          {it.dishName} × {it.quantity}
-                        </span>
-                        <span>{formatCurrency(it.lineTotal, cafeSettings.currency)}</span>
-                      </div>
-                    ))}
-                  </div>
-                  <div className="flex justify-between items-center pt-1 border-t border-amber-200/70 dark:border-amber-800/40 text-xs font-bold">
-                    <span>Jami</span>
-                    <span className="font-mono-num">
-                      {formatCurrency(q.totalAmount, cafeSettings.currency)}
-                    </span>
-                  </div>
-                  {q.lastError && (
-                    <p className="text-[11px] text-rose-600 dark:text-rose-400">
-                      Xatolik: {q.lastError}
-                    </p>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-
-          {myOrders.length === 0 && myOfflineQueue.length === 0 ? (
+          {myOrders.length === 0 ? (
             <div className="bg-white dark:bg-[#0E1A2E] border border-[#E6DFD3] dark:border-[#1E3252] rounded-2xl p-8 text-center text-sm text-slate-500">
               Siz hali buyurtma yaratmagansiz.
             </div>
@@ -1019,7 +894,7 @@ export function WaiterPosView() {
         >
           <ClipboardList className="w-4 h-4" />
           <span>
-            Buyurtma ({myOrders.length + myOfflineQueue.length})
+            Buyurtma ({myOrders.length})
           </span>
         </button>
       </nav>

@@ -1,7 +1,4 @@
-import { Timestamp } from 'firebase/firestore';
-
 export const CAFE_ID = 'islom_ota';
-export const ROOT_ADMIN_EMAIL = 'islomovhusen001@gmail.com';
 
 export type OrderStatus =
   | 'Yangi'
@@ -39,7 +36,7 @@ export interface CafeSettings {
   logoUrl: string;
   currency: string;
   updatedBy: string;
-  updatedAt?: Timestamp;
+  updatedAt?: number;
 }
 
 export interface SecuritySettings {
@@ -48,7 +45,7 @@ export interface SecuritySettings {
   adminPasswordHash: string;
   adminPasswordSalt: string;
   updatedBy: string;
-  updatedAt?: Timestamp;
+  updatedAt?: number;
 }
 
 export interface Waiter {
@@ -61,8 +58,8 @@ export interface Waiter {
   passwordHash: string;
   passwordSalt: string;
   createdBy: string;
-  createdAt?: Timestamp;
-  updatedAt?: Timestamp;
+  createdAt?: number;
+  updatedAt?: number;
 }
 
 export interface Category {
@@ -71,8 +68,8 @@ export interface Category {
   name: string;
   sortOrder: number;
   isActive: boolean;
-  createdAt?: Timestamp;
-  updatedAt?: Timestamp;
+  createdAt?: number;
+  updatedAt?: number;
 }
 
 export interface Dish {
@@ -86,8 +83,8 @@ export interface Dish {
   imageUrl: string;
   isAvailable: boolean;
   updatedBy: string;
-  createdAt?: Timestamp;
-  updatedAt?: Timestamp;
+  createdAt?: number;
+  updatedAt?: number;
 }
 
 export interface Room {
@@ -97,8 +94,8 @@ export interface Room {
   imageUrl: string;
   isActive: boolean;
   sortOrder: number;
-  createdAt?: Timestamp;
-  updatedAt?: Timestamp;
+  createdAt?: number;
+  updatedAt?: number;
 }
 
 export interface DiningTable {
@@ -110,8 +107,8 @@ export interface DiningTable {
   capacity: number;
   isClosed: boolean;
   sortOrder: number;
-  createdAt?: Timestamp;
-  updatedAt?: Timestamp;
+  createdAt?: number;
+  updatedAt?: number;
 }
 
 export interface TableSession {
@@ -128,8 +125,8 @@ export interface TableSession {
   totalAmount: number;
   paidAmount: number;
   closedAtMillis: number;
-  openedAt?: Timestamp;
-  updatedAt?: Timestamp;
+  openedAt?: number;
+  updatedAt?: number;
 }
 
 export interface OrderItem {
@@ -160,24 +157,8 @@ export interface Order {
   paymentStatus: PaymentStatus;
   paidAtMillis: number;
   createdByUid: string;
-  createdAt?: Timestamp;
-  updatedAt?: Timestamp;
-}
-
-export interface OfflineQueuedOrder {
-  clientRequestId: string;
-  waiterId: string;
-  waiterName: string;
-  roomId: string;
-  roomName: string;
-  tableId: string;
-  tableName: string;
-  existingSessionId?: string;
-  note: string;
-  items: OrderItem[];
-  totalAmount: number;
-  createdAtIso: string;
-  lastError?: string;
+  createdAt?: number;
+  updatedAt?: number;
 }
 
 export interface OrderHistoryEntry {
@@ -191,7 +172,7 @@ export interface OrderHistoryEntry {
   actorName: string;
   actorUid: string;
   note: string;
-  createdAt?: Timestamp;
+  createdAt?: number;
 }
 
 export interface Expense {
@@ -203,8 +184,8 @@ export interface Expense {
   expenseDate: string; // YYYY-MM-DD
   note: string;
   createdByUid: string;
-  createdAt?: Timestamp;
-  updatedAt?: Timestamp;
+  createdAt?: number;
+  updatedAt?: number;
 }
 
 export interface AuditLog {
@@ -215,17 +196,7 @@ export interface AuditLog {
   actorUid: string;
   action: string;
   details: string;
-  createdAt?: Timestamp;
-}
-
-export interface TerminalInvite {
-  id: string;
-  cafeId: string;
-  code: string;
-  label: string;
-  isActive: boolean;
-  createdBy: string;
-  createdAt?: Timestamp;
+  createdAt?: number;
 }
 
 export interface PosSession {

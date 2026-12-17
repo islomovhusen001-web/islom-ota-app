@@ -15,30 +15,22 @@ import {
   RotateCcw,
   Trash2,
   Power,
-  Smartphone,
-  Copy,
-  Plus,
 } from 'lucide-react';
 import { usePos } from '../../context/PosContext';
 import { formatCurrency } from '../../lib/format';
 import {
-  createTerminalInvite,
   createWaiterAccount,
   deleteWaiterAccount,
-  toggleTerminalInvite,
   updateWaiterStatus,
 } from '../../lib/posActions';
 import { Waiter } from '../../types/pos';
 
 export function AdminWaitersView() {
-  const { waiters, orders, terminalInvites, cafeSettings, posSession, pushToast } = usePos();
+  const { waiters, orders, cafeSettings, posSession, pushToast } = usePos();
 
   const [newName, setNewName] = useState('');
   const [creating, setCreating] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<Waiter | null>(null);
-
-  const [inviteLabel, setInviteLabel] = useState('');
-  const [creatingInvite, setCreatingInvite] = useState(false);
 
   const actorName = posSession?.displayName || 'Admin';
 
@@ -88,28 +80,6 @@ export function AdminWaitersView() {
     }
   };
 
-  const handleCreateInvite = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setCreatingInvite(true);
-    try {
-      const code = await createTerminalInvite(inviteLabel || 'Ofitsiant telefoni', actorName);
-      setInviteLabel('');
-      pushToast({
-        type: 'success',
-        title: `Terminal kodi: ${code}`,
-        message: 'Boshqa telefondan kirishda ushbu kodni kiriting.',
-      });
-    } catch (err) {
-      pushToast({
-        type: 'error',
-        title: 'Kod yaratilmadi',
-        message: err instanceof Error ? err.message : 'Xatolik.',
-      });
-    } finally {
-      setCreatingInvite(false);
-    }
-  };
-
   const handleDeleteWaiter = async () => {
     if (!confirmDelete) return;
     try {
@@ -136,102 +106,34 @@ export function AdminWaitersView() {
         </p>
       </div>
 
-      {/* Add Waiter & Terminal Link */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white dark:bg-[#0E1A2E] border border-[#E6DFD3] dark:border-[#1E3252] rounded-2xl p-5">
-          <h3 className="text-base font-semibold text-[#0B172A] dark:text-[#F5EFE6] mb-1">
-            Yangi ofitsiant qo‘shish
-          </h3>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
-            Ofitsiant ismini kiriting. Birinchi kirishda o‘zi shaxsiy parol yaratadi.
-          </p>
-          <form onSubmit={handleAddWaiter} className="flex flex-col sm:flex-row gap-2.5">
-            <input
-              type="text"
-              value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              placeholder="Ofitsiant ismi (masalan: Sardorbek)"
-              required
-              minLength={2}
-              maxLength={80}
-              className="flex-1 px-4 py-2.5 rounded-xl bg-[#FAF7F2] dark:bg-[#070F1D] border border-[#E6DFD3] dark:border-[#1E3252] text-sm focus:outline-none focus:border-[#C99A3B]"
-            />
-            <button
-              type="submit"
-              disabled={creating}
-              className="px-5 py-2.5 rounded-xl bg-[#0B172A] dark:bg-[#C99A3B] text-white dark:text-[#0B172A] text-sm font-semibold flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer disabled:opacity-50"
-            >
-              <UserPlus className="w-4 h-4" />
-              <span>{creating ? 'Qo‘shilmoqda...' : 'Hisob yaratish'}</span>
-            </button>
-          </form>
-        </div>
-
-        <div className="bg-white dark:bg-[#0E1A2E] border border-[#E6DFD3] dark:border-[#1E3252] rounded-2xl p-5">
-          <div className="flex items-center gap-2 mb-1">
-            <Smartphone className="w-4 h-4 text-[#C99A3B]" />
-            <h3 className="text-base font-semibold text-[#0B172A] dark:text-[#F5EFE6]">
-              Boshqa telefonlarni ulash kodi
-            </h3>
-          </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
-            Ofitsiant o‘zining Google hisobi bilan kirsa, kafega ulanish uchun quyidagi koddan foydalanadi.
-          </p>
-          <form onSubmit={handleCreateInvite} className="flex flex-col sm:flex-row gap-2.5 mb-3">
-            <input
-              type="text"
-              value={inviteLabel}
-              onChange={(e) => setInviteLabel(e.target.value)}
-              placeholder="Qurilma nomi (masalan: Zal telefoni 2)"
-              maxLength={80}
-              className="flex-1 px-4 py-2.5 rounded-xl bg-[#FAF7F2] dark:bg-[#070F1D] border border-[#E6DFD3] dark:border-[#1E3252] text-sm focus:outline-none focus:border-[#C99A3B]"
-            />
-            <button
-              type="submit"
-              disabled={creatingInvite}
-              className="px-4 py-2.5 rounded-xl border border-[#C99A3B] text-[#0B172A] dark:text-[#D4AF37] text-sm font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Kod yaratish</span>
-            </button>
-          </form>
-
-          {terminalInvites.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {terminalInvites.slice(0, 6).map((inv) => (
-                <div
-                  key={inv.code}
-                  className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#FAF7F2] dark:bg-[#070F1D] border border-[#E6DFD3] dark:border-[#1E3252] text-xs"
-                >
-                  <span className="font-mono-num font-bold text-[#0B172A] dark:text-[#D4AF37]">
-                    {inv.code}
-                  </span>
-                  <span className="text-slate-500">{inv.label}</span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      navigator.clipboard?.writeText(inv.code);
-                      pushToast({ type: 'info', title: `${inv.code} nusxalandi` });
-                    }}
-                    title="Nusxa olish"
-                    className="text-slate-400 hover:text-[#C99A3B] cursor-pointer"
-                  >
-                    <Copy className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => toggleTerminalInvite(inv.code, !inv.isActive)}
-                    className={`font-medium cursor-pointer ${
-                      inv.isActive ? 'text-emerald-600' : 'text-rose-500'
-                    }`}
-                  >
-                    {inv.isActive ? 'Faol' : 'O‘chiq'}
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+      {/* Add Waiter */}
+      <div className="bg-white dark:bg-[#0E1A2E] border border-[#E6DFD3] dark:border-[#1E3252] rounded-2xl p-5">
+        <h3 className="text-base font-semibold text-[#0B172A] dark:text-[#F5EFE6] mb-1">
+          Yangi ofitsiant qo‘shish
+        </h3>
+        <p className="text-xs text-slate-500 dark:text-slate-400 mb-4">
+          Ofitsiant ismini kiriting. Birinchi kirishda o‘zi shaxsiy parol yaratadi.
+        </p>
+        <form onSubmit={handleAddWaiter} className="flex flex-col sm:flex-row gap-2.5 max-w-2xl">
+          <input
+            type="text"
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+            placeholder="Ofitsiant ismi (masalan: Sardorbek)"
+            required
+            minLength={2}
+            maxLength={80}
+            className="flex-1 px-4 py-2.5 rounded-xl bg-[#FAF7F2] dark:bg-[#070F1D] border border-[#E6DFD3] dark:border-[#1E3252] text-sm focus:outline-none focus:border-[#C99A3B]"
+          />
+          <button
+            type="submit"
+            disabled={creating}
+            className="px-5 py-2.5 rounded-xl bg-[#0B172A] dark:bg-[#C99A3B] text-white dark:text-[#0B172A] text-sm font-semibold flex items-center justify-center gap-2 whitespace-nowrap cursor-pointer disabled:opacity-50"
+          >
+            <UserPlus className="w-4 h-4" />
+            <span>{creating ? 'Qo‘shilmoqda...' : 'Hisob yaratish'}</span>
+          </button>
+        </form>
       </div>
 
       {/* Performance Comparison Chart */}

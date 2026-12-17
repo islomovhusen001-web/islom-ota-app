@@ -1,20 +1,4 @@
 import {
-  doc,
-  getDoc,
-  setDoc,
-  updateDoc,
-  deleteDoc,
-  serverTimestamp,
-  writeBatch,
-  getDocs,
-  query,
-  collection,
-  orderBy,
-  limit,
-  where,
-} from 'firebase/firestore';
-import { auth, db, handleFirestoreError, OperationType } from './firebase';
-import {
   ActorRole,
   CAFE_ID,
   CartItem,
@@ -34,12 +18,35 @@ import {
   Waiter,
 } from '../types/pos';
 import { generateOrderNumber, generateSafeId, sanitizeText } from './format';
-import { hashPasswordOnServer } from './securityApi';
+import { loadPosDatabase, updatePosDatabase } from './localStore';
+import { hashPasswordLocally } from './securityApi';
 
-function getCurrentUid(): string {
-  const uid = auth.currentUser?.uid;
-  if (!uid) throw new Error('Foydalanuvchi tizimga kirmagan.');
-  return uid;
+const MAX_AUDIT_LOGS = 250;
+
+function appendAuditEntry(
+  auditLogs: ReturnType<typeof loadPosDatabase>['auditLogs'],
+  params: {
+    actorRole: ActorRole;
+    actorName: string;
+    actorUid?: string;
+    action: string;
+    details: string;
+  }
+): void {
+  const now = Date.now();
+  auditLogs.unshift({
+    id: generateSafeId('log'),
+    cafeId: CAFE_ID,
+    actorRole: params.actorRole,
+    actorName: sanitizeText(params.actorName, 80) || 'Tizim',
+    actorUid: params.actorUid || (params.actorRole === 'ADMIN' ? 'local_admin' : 'local_staff'),
+    action: sanitizeText(params.action, 100),
+    details: sanitizeText(params.details, 300),
+    createdAt: now,
+  });
+  if (auditLogs.length > MAX_AUDIT_LOGS) {
+    auditLogs.length = MAX_AUDIT_LOGS;
+  }
 }
 
 export async function writeAuditLog(params: {
@@ -48,49 +55,30 @@ export async function writeAuditLog(params: {
   action: string;
   details: string;
 }): Promise<void> {
-  const uid = getCurrentUid();
-  const id = generateSafeId('log');
-  try {
-    await setDoc(doc(db, 'auditLogs', id), {
-      id,
-      cafeId: CAFE_ID,
-      actorRole: params.actorRole,
-      actorName: sanitizeText(params.actorName, 80) || 'Tizim',
-      actorUid: uid,
-      action: sanitizeText(params.action, 100),
-      details: sanitizeText(params.details, 300),
-      createdAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, `auditLogs/${id}`);
-  }
+  updatePosDatabase((db) => {
+    appendAuditEntry(db.auditLogs, params);
+  });
 }
 
 export async function setAdminPassword(newPassword: string, actorName: string): Promise<void> {
-  const uid = getCurrentUid();
-  const { hash, salt } = await hashPasswordOnServer(newPassword);
-  try {
-    await setDoc(
-      doc(db, 'settings', 'security'),
-      {
-        cafeId: CAFE_ID,
-        adminPasswordSet: true,
-        adminPasswordHash: hash,
-        adminPasswordSalt: salt,
-        updatedBy: uid,
-        updatedAt: serverTimestamp(),
-      },
-      { merge: true }
-    );
-    await writeAuditLog({
+  const { hash, salt } = await hashPasswordLocally(newPassword);
+  const now = Date.now();
+  updatePosDatabase((db) => {
+    db.securitySettings = {
+      cafeId: CAFE_ID,
+      adminPasswordSet: true,
+      adminPasswordHash: hash,
+      adminPasswordSalt: salt,
+      updatedBy: sanitizeText(actorName, 80) || 'Admin',
+      updatedAt: now,
+    };
+    appendAuditEntry(db.auditLogs, {
       actorRole: 'ADMIN',
       actorName,
       action: 'Admin paroli yangilandi',
       details: 'Xavfsizlik sozlamalarida admin paroli muvaffaqiyatli o‘zgartirildi.',
     });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, 'settings/security');
-  }
+  });
 }
 
 export async function updateCafeBranding(params: {
@@ -99,40 +87,35 @@ export async function updateCafeBranding(params: {
   currency?: string;
   actorName: string;
 }): Promise<void> {
-  const uid = getCurrentUid();
-  try {
-    await setDoc(
-      doc(db, 'settings', 'cafe'),
-      {
-        cafeId: CAFE_ID,
-        cafeName: sanitizeText(params.cafeName, 80) || 'ISLOM OTA',
-        logoUrl: params.logoUrl.slice(0, 250000),
-        currency: sanitizeText(params.currency || "so'm", 16),
-        updatedBy: uid,
-        updatedAt: serverTimestamp(),
-      },
-      { merge: true }
-    );
-    await writeAuditLog({
+  const now = Date.now();
+  updatePosDatabase((db) => {
+    db.cafeSettings = {
+      cafeId: CAFE_ID,
+      cafeName: sanitizeText(params.cafeName, 80) || 'ISLOM OTA',
+      logoUrl: params.logoUrl.slice(0, 250000),
+      currency: sanitizeText(params.currency || "so'm", 16),
+      updatedBy: sanitizeText(params.actorName, 80) || 'Admin',
+      updatedAt: now,
+    };
+    appendAuditEntry(db.auditLogs, {
       actorRole: 'ADMIN',
       actorName: params.actorName,
       action: 'Kafe ma’lumotlari yangilandi',
       details: `Kafe nomi "${sanitizeText(params.cafeName, 80)}" etib saqlandi.`,
     });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, 'settings/cafe');
-  }
+  });
 }
 
 export async function createWaiterAccount(name: string, actorName: string): Promise<string> {
-  const uid = getCurrentUid();
   const cleanName = sanitizeText(name, 80);
   if (cleanName.length < 2) {
     throw new Error('Ofitsiant ismi kamida 2 ta harf bo‘lishi kerak.');
   }
   const id = generateSafeId('w');
-  try {
-    await setDoc(doc(db, 'waiters', id), {
+  const now = Date.now();
+
+  updatePosDatabase((db) => {
+    db.waiters.push({
       id,
       cafeId: CAFE_ID,
       name: cleanName,
@@ -141,40 +124,42 @@ export async function createWaiterAccount(name: string, actorName: string): Prom
       passwordSet: false,
       passwordHash: '',
       passwordSalt: '',
-      createdBy: uid,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
+      createdBy: sanitizeText(actorName, 80) || 'Admin',
+      createdAt: now,
+      updatedAt: now,
     });
-    await writeAuditLog({
+    appendAuditEntry(db.auditLogs, {
       actorRole: 'ADMIN',
       actorName,
       action: 'Yangi ofitsiant qo‘shildi',
       details: `${cleanName} uchun ofitsiant hisobi yaratildi.`,
     });
-    return id;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, `waiters/${id}`);
-  }
+  });
+
+  return id;
 }
 
 export async function setWaiterFirstPassword(waiter: Waiter, password: string): Promise<void> {
-  const { hash, salt } = await hashPasswordOnServer(password);
-  try {
-    await updateDoc(doc(db, 'waiters', waiter.id), {
-      passwordSet: true,
-      passwordHash: hash,
-      passwordSalt: salt,
-      updatedAt: serverTimestamp(),
-    });
-    await writeAuditLog({
+  const { hash, salt } = await hashPasswordLocally(password);
+  const now = Date.now();
+  updatePosDatabase((db) => {
+    const target = db.waiters.find((w) => w.id === waiter.id);
+    if (!target) {
+      throw new Error('Ofitsiant hisobi topilmadi.');
+    }
+    target.passwordSet = true;
+    target.passwordHash = hash;
+    target.passwordSalt = salt;
+    target.updatedAt = now;
+
+    appendAuditEntry(db.auditLogs, {
       actorRole: 'OFITSIANT',
       actorName: waiter.name,
+      actorUid: waiter.id,
       action: 'Ofitsiant paroli o‘rnatildi',
       details: `${waiter.name} birinchi kirishda shaxsiy parolini o‘rnatdi.`,
     });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `waiters/${waiter.id}`);
-  }
+  });
 }
 
 export async function updateWaiterStatus(
@@ -182,42 +167,39 @@ export async function updateWaiterStatus(
   updates: { isActive?: boolean; isBlocked?: boolean; resetPassword?: boolean },
   actorName: string
 ): Promise<void> {
-  const payload: Record<string, unknown> = {
-    updatedAt: serverTimestamp(),
-  };
-  if (typeof updates.isActive === 'boolean') payload.isActive = updates.isActive;
-  if (typeof updates.isBlocked === 'boolean') payload.isBlocked = updates.isBlocked;
-  if (updates.resetPassword) {
-    payload.passwordSet = false;
-    payload.passwordHash = '';
-    payload.passwordSalt = '';
-  }
+  const now = Date.now();
+  updatePosDatabase((db) => {
+    const target = db.waiters.find((w) => w.id === waiter.id);
+    if (!target) return;
 
-  try {
-    await updateDoc(doc(db, 'waiters', waiter.id), payload);
-    await writeAuditLog({
+    if (typeof updates.isActive === 'boolean') target.isActive = updates.isActive;
+    if (typeof updates.isBlocked === 'boolean') target.isBlocked = updates.isBlocked;
+    if (updates.resetPassword) {
+      target.passwordSet = false;
+      target.passwordHash = '';
+      target.passwordSalt = '';
+    }
+    target.updatedAt = now;
+
+    appendAuditEntry(db.auditLogs, {
       actorRole: 'ADMIN',
       actorName,
       action: 'Ofitsiant holati o‘zgartirildi',
-      details: `${waiter.name}: faol=${updates.isActive ?? waiter.isActive}, blok=${updates.isBlocked ?? waiter.isBlocked}${updates.resetPassword ? ', parol tiklandi' : ''}`,
+      details: `${waiter.name}: faol=${target.isActive}, blok=${target.isBlocked}${updates.resetPassword ? ', parol tiklandi' : ''}`,
     });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `waiters/${waiter.id}`);
-  }
+  });
 }
 
 export async function deleteWaiterAccount(waiter: Waiter, actorName: string): Promise<void> {
-  try {
-    await deleteDoc(doc(db, 'waiters', waiter.id));
-    await writeAuditLog({
+  updatePosDatabase((db) => {
+    db.waiters = db.waiters.filter((w) => w.id !== waiter.id);
+    appendAuditEntry(db.auditLogs, {
       actorRole: 'ADMIN',
       actorName,
       action: 'Ofitsiant o‘chirildi',
       details: `${waiter.name} hisobi tizimdan o‘chirildi.`,
     });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, `waiters/${waiter.id}`);
-  }
+  });
 }
 
 export async function createCategory(
@@ -228,26 +210,27 @@ export async function createCategory(
   const cleanName = sanitizeText(name, 60);
   if (!cleanName) throw new Error('Kategoriya nomini kiriting.');
   const id = generateSafeId('cat');
-  try {
-    await setDoc(doc(db, 'categories', id), {
+  const now = Date.now();
+
+  updatePosDatabase((db) => {
+    db.categories.push({
       id,
       cafeId: CAFE_ID,
       name: cleanName,
       sortOrder: Number.isFinite(sortOrder) ? sortOrder : 99,
       isActive: true,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
+      createdAt: now,
+      updatedAt: now,
     });
-    await writeAuditLog({
+    appendAuditEntry(db.auditLogs, {
       actorRole: 'ADMIN',
       actorName,
       action: 'Yangi kategoriya yaratildi',
       details: `"${cleanName}" menyu kategoriyasi qo‘shildi.`,
     });
-    return id;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, `categories/${id}`);
-  }
+  });
+
+  return id;
 }
 
 export async function updateCategory(
@@ -258,40 +241,46 @@ export async function updateCategory(
   const nextName =
     typeof updates.name === 'string' ? sanitizeText(updates.name, 60) : category.name;
   if (!nextName) throw new Error('Kategoriya nomi bo‘sh bo‘lishi mumkin emas.');
+  const now = Date.now();
 
-  try {
-    await updateDoc(doc(db, 'categories', category.id), {
-      name: nextName,
-      sortOrder:
-        typeof updates.sortOrder === 'number' && Number.isFinite(updates.sortOrder)
-          ? updates.sortOrder
-          : category.sortOrder,
-      isActive: typeof updates.isActive === 'boolean' ? updates.isActive : category.isActive,
-      updatedAt: serverTimestamp(),
-    });
-    await writeAuditLog({
+  updatePosDatabase((db) => {
+    const target = db.categories.find((c) => c.id === category.id);
+    if (!target) return;
+
+    target.name = nextName;
+    target.sortOrder =
+      typeof updates.sortOrder === 'number' && Number.isFinite(updates.sortOrder)
+        ? updates.sortOrder
+        : target.sortOrder;
+    target.isActive = typeof updates.isActive === 'boolean' ? updates.isActive : target.isActive;
+    target.updatedAt = now;
+
+    // Keep dishes in sync when category is renamed
+    for (const d of db.dishes) {
+      if (d.categoryId === category.id) {
+        d.categoryName = nextName;
+      }
+    }
+
+    appendAuditEntry(db.auditLogs, {
       actorRole: 'ADMIN',
       actorName,
       action: 'Kategoriya yangilandi',
       details: `"${nextName}" kategoriyasi tahrirlandi.`,
     });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `categories/${category.id}`);
-  }
+  });
 }
 
 export async function removeCategory(category: Category, actorName: string): Promise<void> {
-  try {
-    await deleteDoc(doc(db, 'categories', category.id));
-    await writeAuditLog({
+  updatePosDatabase((db) => {
+    db.categories = db.categories.filter((c) => c.id !== category.id);
+    appendAuditEntry(db.auditLogs, {
       actorRole: 'ADMIN',
       actorName,
       action: 'Kategoriya o‘chirildi',
       details: `"${category.name}" kategoriyasi o‘chirildi.`,
     });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, `categories/${category.id}`);
-  }
+  });
 }
 
 export async function saveDish(
@@ -306,7 +295,6 @@ export async function saveDish(
   },
   actorName: string
 ): Promise<string> {
-  const uid = getCurrentUid();
   const cleanName = sanitizeText(params.name, 100);
   const cleanDesc = sanitizeText(params.description, 300);
   const price = Math.max(0, Math.round(Number(params.price) || 0));
@@ -316,22 +304,22 @@ export async function saveDish(
 
   const isEdit = Boolean(params.id);
   const id = params.id || generateSafeId('dish');
+  const now = Date.now();
 
-  try {
-    if (isEdit) {
-      await updateDoc(doc(db, 'dishes', id), {
-        name: cleanName,
-        description: cleanDesc,
-        price,
-        categoryId: params.category.id,
-        categoryName: sanitizeText(params.category.name, 60),
-        imageUrl: params.imageUrl.slice(0, 250000),
-        isAvailable: params.isAvailable,
-        updatedBy: uid,
-        updatedAt: serverTimestamp(),
-      });
+  updatePosDatabase((db) => {
+    const existing = db.dishes.find((d) => d.id === id);
+    if (isEdit && existing) {
+      existing.name = cleanName;
+      existing.description = cleanDesc;
+      existing.price = price;
+      existing.categoryId = params.category.id;
+      existing.categoryName = sanitizeText(params.category.name, 60);
+      existing.imageUrl = params.imageUrl.slice(0, 250000);
+      existing.isAvailable = params.isAvailable;
+      existing.updatedBy = sanitizeText(actorName, 80) || 'Admin';
+      existing.updatedAt = now;
     } else {
-      await setDoc(doc(db, 'dishes', id), {
+      db.dishes.push({
         id,
         cafeId: CAFE_ID,
         name: cleanName,
@@ -341,60 +329,52 @@ export async function saveDish(
         categoryName: sanitizeText(params.category.name, 60),
         imageUrl: params.imageUrl.slice(0, 250000),
         isAvailable: params.isAvailable,
-        updatedBy: uid,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
+        updatedBy: sanitizeText(actorName, 80) || 'Admin',
+        createdAt: now,
+        updatedAt: now,
       });
     }
 
-    await writeAuditLog({
+    appendAuditEntry(db.auditLogs, {
       actorRole: 'ADMIN',
       actorName,
       action: isEdit ? 'Taom tahrirlandi' : 'Yangi taom qo‘shildi',
       details: `"${cleanName}" — ${price.toLocaleString('uz-UZ')} so‘m (${params.isAvailable ? 'Mavjud' : 'To‘xtatilgan'})`,
     });
-    return id;
-  } catch (error) {
-    handleFirestoreError(
-      error,
-      isEdit ? OperationType.UPDATE : OperationType.CREATE,
-      `dishes/${id}`
-    );
-  }
+  });
+
+  return id;
 }
 
 export async function toggleDishAvailability(dish: Dish, actorName: string): Promise<void> {
-  const uid = getCurrentUid();
+  const now = Date.now();
   const nextVal = !dish.isAvailable;
-  try {
-    await updateDoc(doc(db, 'dishes', dish.id), {
-      isAvailable: nextVal,
-      updatedBy: uid,
-      updatedAt: serverTimestamp(),
-    });
-    await writeAuditLog({
+  updatePosDatabase((db) => {
+    const target = db.dishes.find((d) => d.id === dish.id);
+    if (!target) return;
+    target.isAvailable = nextVal;
+    target.updatedBy = sanitizeText(actorName, 80) || 'Admin';
+    target.updatedAt = now;
+
+    appendAuditEntry(db.auditLogs, {
       actorRole: 'ADMIN',
       actorName,
       action: nextVal ? 'Taom sotuvga qaytarildi' : 'Taom vaqtincha to‘xtatildi',
       details: `"${dish.name}" holati o‘zgartirildi.`,
     });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `dishes/${dish.id}`);
-  }
+  });
 }
 
 export async function removeDish(dish: Dish, actorName: string): Promise<void> {
-  try {
-    await deleteDoc(doc(db, 'dishes', dish.id));
-    await writeAuditLog({
+  updatePosDatabase((db) => {
+    db.dishes = db.dishes.filter((d) => d.id !== dish.id);
+    appendAuditEntry(db.auditLogs, {
       actorRole: 'ADMIN',
       actorName,
       action: 'Taom o‘chirildi',
       details: `"${dish.name}" menyudan o‘chirildi.`,
     });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, `dishes/${dish.id}`);
-  }
+  });
 }
 
 // ==========================================
@@ -417,34 +397,38 @@ export async function saveRoom(
 
   const isEdit = Boolean(params.id);
   const id = params.id || generateSafeId('room');
+  const now = Date.now();
 
-  try {
-    if (isEdit) {
-      await updateDoc(doc(db, 'rooms', id), {
-        name: cleanName,
-        imageUrl: params.imageUrl.slice(0, 250000),
-        isActive: params.isActive,
-        sortOrder: Number.isFinite(params.sortOrder) ? params.sortOrder : 1,
-        updatedAt: serverTimestamp(),
-      });
+  updatePosDatabase((db) => {
+    const existing = db.rooms.find((r) => r.id === id);
+    if (isEdit && existing) {
+      existing.name = cleanName;
+      existing.imageUrl = params.imageUrl.slice(0, 250000);
+      existing.isActive = params.isActive;
+      existing.sortOrder = Number.isFinite(params.sortOrder) ? params.sortOrder : 1;
+      existing.updatedAt = now;
+
+      for (const tbl of db.tables) {
+        if (tbl.roomId === id) {
+          tbl.roomName = cleanName;
+        }
+      }
     } else {
-      const batch = writeBatch(db);
-      batch.set(doc(db, 'rooms', id), {
+      db.rooms.push({
         id,
         cafeId: CAFE_ID,
         name: cleanName,
         imageUrl: params.imageUrl.slice(0, 250000),
         isActive: params.isActive,
         sortOrder: Number.isFinite(params.sortOrder) ? params.sortOrder : 1,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
+        createdAt: now,
+        updatedAt: now,
       });
 
       const count = Math.max(0, Math.min(30, Math.round(params.initialTableCount || 0)));
       for (let i = 1; i <= count; i++) {
-        const tblId = generateSafeId('tbl');
-        batch.set(doc(db, 'tables', tblId), {
-          id: tblId,
+        db.tables.push({
+          id: generateSafeId('tbl'),
           cafeId: CAFE_ID,
           roomId: id,
           roomName: cleanName,
@@ -452,46 +436,39 @@ export async function saveRoom(
           capacity: 4,
           isClosed: false,
           sortOrder: i,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
+          createdAt: now,
+          updatedAt: now,
         });
       }
-
-      await batch.commit();
     }
 
-    await writeAuditLog({
+    appendAuditEntry(db.auditLogs, {
       actorRole: 'ADMIN',
       actorName,
       action: isEdit ? 'Xona tahrirlandi' : 'Yangi xona qo‘shildi',
       details: `"${cleanName}" xonasi saqlandi.`,
     });
-    return id;
-  } catch (error) {
-    handleFirestoreError(
-      error,
-      isEdit ? OperationType.UPDATE : OperationType.CREATE,
-      `rooms/${id}`
-    );
-  }
+  });
+
+  return id;
 }
 
 export async function toggleRoomActive(room: Room, actorName: string): Promise<void> {
-  try {
-    const nextVal = !room.isActive;
-    await updateDoc(doc(db, 'rooms', room.id), {
-      isActive: nextVal,
-      updatedAt: serverTimestamp(),
-    });
-    await writeAuditLog({
+  const now = Date.now();
+  const nextVal = !room.isActive;
+  updatePosDatabase((db) => {
+    const target = db.rooms.find((r) => r.id === room.id);
+    if (!target) return;
+    target.isActive = nextVal;
+    target.updatedAt = now;
+
+    appendAuditEntry(db.auditLogs, {
       actorRole: 'ADMIN',
       actorName,
       action: nextVal ? 'Xona faollashtirildi' : 'Xona nofaol qilindi',
       details: `"${room.name}" xonasi holati o‘zgartirildi.`,
     });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `rooms/${room.id}`);
-  }
+  });
 }
 
 export async function removeRoom(
@@ -499,23 +476,18 @@ export async function removeRoom(
   roomTables: DiningTable[],
   actorName: string
 ): Promise<void> {
-  try {
-    const batch = writeBatch(db);
-    for (const t of roomTables) {
-      batch.delete(doc(db, 'tables', t.id));
-    }
-    batch.delete(doc(db, 'rooms', room.id));
-    await batch.commit();
+  updatePosDatabase((db) => {
+    const tableIds = new Set(roomTables.map((t) => t.id));
+    db.tables = db.tables.filter((t) => t.roomId !== room.id && !tableIds.has(t.id));
+    db.rooms = db.rooms.filter((r) => r.id !== room.id);
 
-    await writeAuditLog({
+    appendAuditEntry(db.auditLogs, {
       actorRole: 'ADMIN',
       actorName,
       action: 'Xona o‘chirildi',
       details: `"${room.name}" xonasi va uning ${roomTables.length} ta stoli o‘chirildi.`,
     });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, `rooms/${room.id}`);
-  }
+  });
 }
 
 export async function saveTable(
@@ -535,20 +507,20 @@ export async function saveTable(
 
   const isEdit = Boolean(params.id);
   const id = params.id || generateSafeId('tbl');
+  const now = Date.now();
 
-  try {
-    if (isEdit) {
-      await updateDoc(doc(db, 'tables', id), {
-        roomId: params.room.id,
-        roomName: sanitizeText(params.room.name, 80),
-        name: cleanName,
-        capacity,
-        isClosed: params.isClosed,
-        sortOrder: Number.isFinite(params.sortOrder) ? params.sortOrder : 1,
-        updatedAt: serverTimestamp(),
-      });
+  updatePosDatabase((db) => {
+    const existing = db.tables.find((t) => t.id === id);
+    if (isEdit && existing) {
+      existing.roomId = params.room.id;
+      existing.roomName = sanitizeText(params.room.name, 80);
+      existing.name = cleanName;
+      existing.capacity = capacity;
+      existing.isClosed = params.isClosed;
+      existing.sortOrder = Number.isFinite(params.sortOrder) ? params.sortOrder : 1;
+      existing.updatedAt = now;
     } else {
-      await setDoc(doc(db, 'tables', id), {
+      db.tables.push({
         id,
         cafeId: CAFE_ID,
         roomId: params.room.id,
@@ -557,43 +529,38 @@ export async function saveTable(
         capacity,
         isClosed: params.isClosed,
         sortOrder: Number.isFinite(params.sortOrder) ? params.sortOrder : 1,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
+        createdAt: now,
+        updatedAt: now,
       });
     }
 
-    await writeAuditLog({
+    appendAuditEntry(db.auditLogs, {
       actorRole: 'ADMIN',
       actorName,
       action: isEdit ? 'Stol tahrirlandi' : 'Yangi stol qo‘shildi',
       details: `${params.room.name} · ${cleanName} (${capacity} kishilik)`,
     });
-    return id;
-  } catch (error) {
-    handleFirestoreError(
-      error,
-      isEdit ? OperationType.UPDATE : OperationType.CREATE,
-      `tables/${id}`
-    );
-  }
+  });
+
+  return id;
 }
 
 export async function toggleTableClosed(table: DiningTable, actorName: string): Promise<void> {
-  try {
-    const nextClosed = !table.isClosed;
-    await updateDoc(doc(db, 'tables', table.id), {
-      isClosed: nextClosed,
-      updatedAt: serverTimestamp(),
-    });
-    await writeAuditLog({
+  const now = Date.now();
+  const nextClosed = !table.isClosed;
+  updatePosDatabase((db) => {
+    const target = db.tables.find((t) => t.id === table.id);
+    if (!target) return;
+    target.isClosed = nextClosed;
+    target.updatedAt = now;
+
+    appendAuditEntry(db.auditLogs, {
       actorRole: 'ADMIN',
       actorName,
       action: nextClosed ? 'Stol yopildi' : 'Stol ochildi',
       details: `${table.roomName} · ${table.name}`,
     });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `tables/${table.id}`);
-  }
+  });
 }
 
 export async function moveTableToRoom(
@@ -601,35 +568,33 @@ export async function moveTableToRoom(
   targetRoom: Room,
   actorName: string
 ): Promise<void> {
-  try {
-    await updateDoc(doc(db, 'tables', table.id), {
-      roomId: targetRoom.id,
-      roomName: sanitizeText(targetRoom.name, 80),
-      updatedAt: serverTimestamp(),
-    });
-    await writeAuditLog({
+  const now = Date.now();
+  updatePosDatabase((db) => {
+    const target = db.tables.find((t) => t.id === table.id);
+    if (!target) return;
+    target.roomId = targetRoom.id;
+    target.roomName = sanitizeText(targetRoom.name, 80);
+    target.updatedAt = now;
+
+    appendAuditEntry(db.auditLogs, {
       actorRole: 'ADMIN',
       actorName,
       action: 'Stol boshqa xonaga ko‘chirildi',
       details: `${table.name}: "${table.roomName}" -> "${targetRoom.name}"`,
     });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `tables/${table.id}`);
-  }
+  });
 }
 
 export async function removeTable(table: DiningTable, actorName: string): Promise<void> {
-  try {
-    await deleteDoc(doc(db, 'tables', table.id));
-    await writeAuditLog({
+  updatePosDatabase((db) => {
+    db.tables = db.tables.filter((t) => t.id !== table.id);
+    appendAuditEntry(db.auditLogs, {
       actorRole: 'ADMIN',
       actorName,
       action: 'Stol o‘chirildi',
       details: `${table.roomName} · ${table.name} o‘chirildi.`,
     });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, `tables/${table.id}`);
-  }
+  });
 }
 
 // ==========================================
@@ -648,8 +613,6 @@ export async function submitWaiterOrder(params: {
   cart?: CartItem[];
   precomputedItems?: OrderItem[];
 }): Promise<string> {
-  const uid = getCurrentUid();
-
   // Snapshot unit prices at order creation time so later menu price changes never alter historical orders
   const items: OrderItem[] = params.precomputedItems
     ? params.precomputedItems
@@ -673,60 +636,44 @@ export async function submitWaiterOrder(params: {
   }
 
   const orderId = params.clientRequestId;
-
-  // Idempotency guard: never create duplicate order if offline retry already succeeded
-  try {
-    const existingOrderSnap = await getDoc(doc(db, 'orders', orderId));
-    if (existingOrderSnap.exists()) {
-      return (existingOrderSnap.data() as Order).orderNumber;
-    }
-  } catch {
-    // Proceed cleanly to write
-  }
-
   const totalAmount = items.reduce((sum, item) => sum + item.lineTotal, 0);
   const historyId = generateSafeId('hist');
   const orderNumber = generateOrderNumber();
+  const now = Date.now();
 
-  try {
-    const batch = writeBatch(db);
+  return updatePosDatabase((db) => {
+    const existingOrder = db.orders.find((o) => o.id === orderId);
+    if (existingOrder) {
+      return existingOrder.orderNumber;
+    }
+
     let resolvedSessionId: string | undefined;
 
     if (params.roomId && params.tableId) {
-      let activeSession: TableSession | null = null;
+      let activeSession: TableSession | undefined;
 
       if (params.existingSessionId) {
-        const sSnap = await getDoc(doc(db, 'tableSessions', params.existingSessionId));
-        if (sSnap.exists() && (sSnap.data() as TableSession).status === 'Band') {
-          activeSession = sSnap.data() as TableSession;
-        }
+        activeSession = db.tableSessions.find(
+          (s) => s.id === params.existingSessionId && s.status === 'Band'
+        );
       }
 
       if (!activeSession) {
-        // Query with cafeId filter to respect firestore.rules list rule without composite index
-        const sessionsSnap = await getDocs(
-          query(collection(db, 'tableSessions'), where('cafeId', '==', CAFE_ID), limit(200))
+        activeSession = db.tableSessions.find(
+          (s) => s.tableId === params.tableId && s.status === 'Band'
         );
-        const match = sessionsSnap.docs
-          .map((d) => d.data() as TableSession)
-          .find((s) => s.tableId === params.tableId && s.status === 'Band');
-        if (match) {
-          activeSession = match;
-        }
       }
 
       if (activeSession) {
         resolvedSessionId = activeSession.id;
-        batch.update(doc(db, 'tableSessions', activeSession.id), {
-          orderCount: activeSession.orderCount + 1,
-          totalAmount: activeSession.totalAmount + totalAmount,
-          waiterId: params.waiter.id,
-          waiterName: sanitizeText(params.waiter.name, 80),
-          updatedAt: serverTimestamp(),
-        });
+        activeSession.orderCount += 1;
+        activeSession.totalAmount += totalAmount;
+        activeSession.waiterId = params.waiter.id;
+        activeSession.waiterName = sanitizeText(params.waiter.name, 80);
+        activeSession.updatedAt = now;
       } else {
         resolvedSessionId = generateSafeId('ts');
-        batch.set(doc(db, 'tableSessions', resolvedSessionId), {
+        db.tableSessions.unshift({
           id: resolvedSessionId,
           cafeId: CAFE_ID,
           roomId: params.roomId,
@@ -740,16 +687,13 @@ export async function submitWaiterOrder(params: {
           totalAmount,
           paidAmount: 0,
           closedAtMillis: 0,
-          openedAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
+          openedAt: now,
+          updatedAt: now,
         });
       }
     }
 
-    const orderRef = doc(db, 'orders', orderId);
-    const historyRef = doc(db, 'orders', orderId, 'history', historyId);
-
-    const orderPayload: Record<string, unknown> = {
+    const newOrder: Order = {
       id: orderId,
       cafeId: CAFE_ID,
       orderNumber,
@@ -764,19 +708,19 @@ export async function submitWaiterOrder(params: {
       paymentMethod: 'None',
       paymentStatus: "To'lanmagan",
       paidAtMillis: 0,
-      createdByUid: uid,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
+      createdByUid: params.waiter.id,
+      createdAt: now,
+      updatedAt: now,
     };
 
-    if (params.roomId) orderPayload.roomId = params.roomId;
-    if (params.roomName) orderPayload.roomName = sanitizeText(params.roomName, 80);
-    if (params.tableId) orderPayload.tableId = params.tableId;
-    if (resolvedSessionId) orderPayload.tableSessionId = resolvedSessionId;
+    if (params.roomId) newOrder.roomId = params.roomId;
+    if (params.roomName) newOrder.roomName = sanitizeText(params.roomName, 80);
+    if (params.tableId) newOrder.tableId = params.tableId;
+    if (resolvedSessionId) newOrder.tableSessionId = resolvedSessionId;
 
-    batch.set(orderRef, orderPayload);
+    db.orders.unshift(newOrder);
 
-    batch.set(historyRef, {
+    const historyEntry: OrderHistoryEntry = {
       id: historyId,
       orderId,
       cafeId: CAFE_ID,
@@ -785,20 +729,19 @@ export async function submitWaiterOrder(params: {
       toStatus: 'Yangi',
       actorRole: 'OFITSIANT',
       actorName: sanitizeText(params.waiter.name, 80),
-      actorUid: uid,
+      actorUid: params.waiter.id,
       note: sanitizeText(
         params.note ||
           `${params.roomName ? `${params.roomName} · ` : ''}Stol: ${params.tableNumber || 'Zal'}`,
         300
       ),
-      createdAt: serverTimestamp(),
-    });
+      createdAt: now,
+    };
 
-    await batch.commit();
+    db.orderHistory[orderId] = [historyEntry, ...(db.orderHistory[orderId] || [])];
+
     return orderNumber;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, `orders/${orderId}`);
-  }
+  });
 }
 
 export async function updateOrderByAdmin(params: {
@@ -809,7 +752,6 @@ export async function updateOrderByAdmin(params: {
   note?: string;
   actorName: string;
 }): Promise<void> {
-  const uid = getCurrentUid();
   const { order } = params;
   const nextStatus = params.newStatus ?? order.status;
   let nextPaymentMethod = params.paymentMethod ?? order.paymentMethod;
@@ -851,19 +793,20 @@ export async function updateOrderByAdmin(params: {
     actionParts.push(`To‘lov: ${nextPaymentMethod} (${nextPaymentStatus})`);
   }
   const actionSummary = sanitizeText(actionParts.join(' · ') || 'Buyurtma tahrirlandi', 80);
+  const now = Date.now();
 
-  try {
-    const batch = writeBatch(db);
-    batch.update(doc(db, 'orders', order.id), {
-      status: finalStatus,
-      paymentMethod: nextPaymentMethod,
-      paymentStatus: nextPaymentStatus,
-      paidAtMillis: nextPaidAtMillis,
-      note: sanitizeText(params.note ?? order.note, 300),
-      updatedAt: serverTimestamp(),
-    });
+  updatePosDatabase((db) => {
+    const target = db.orders.find((o) => o.id === order.id);
+    if (!target) return;
 
-    batch.set(doc(db, 'orders', order.id, 'history', historyId), {
+    target.status = finalStatus;
+    target.paymentMethod = nextPaymentMethod;
+    target.paymentStatus = nextPaymentStatus;
+    target.paidAtMillis = nextPaidAtMillis;
+    target.note = sanitizeText(params.note ?? order.note, 300);
+    target.updatedAt = now;
+
+    const entry: OrderHistoryEntry = {
       id: historyId,
       orderId: order.id,
       cafeId: CAFE_ID,
@@ -872,27 +815,19 @@ export async function updateOrderByAdmin(params: {
       toStatus: finalStatus,
       actorRole: 'ADMIN',
       actorName: sanitizeText(params.actorName, 80),
-      actorUid: uid,
+      actorUid: 'local_admin',
       note: sanitizeText(params.note || '', 300),
-      createdAt: serverTimestamp(),
-    });
+      createdAt: now,
+    };
+    db.orderHistory[order.id] = [entry, ...(db.orderHistory[order.id] || [])];
 
     // Sync parent TableSession so table returns to Bo'sh automatically once all session orders are closed
     if (order.tableSessionId && (finalStatus === "To'landi" || finalStatus === 'Bekor qilindi')) {
-      const sessionSnap = await getDoc(doc(db, 'tableSessions', order.tableSessionId));
-      if (sessionSnap.exists()) {
-        const ordersSnap = await getDocs(
-          query(collection(db, 'orders'), where('cafeId', '==', CAFE_ID), limit(300))
+      const session = db.tableSessions.find((s) => s.id === order.tableSessionId);
+      if (session) {
+        const sessionOrders = db.orders.filter(
+          (o) => o.tableSessionId === order.tableSessionId
         );
-        const sessionOrders = ordersSnap.docs
-          .map((d) => d.data() as Order)
-          .filter((o) => o.tableSessionId === order.tableSessionId)
-          .map((o) =>
-            o.id === order.id
-              ? { ...o, status: finalStatus, paymentStatus: nextPaymentStatus }
-              : o
-          );
-
         const activeLeft = sessionOrders.filter(
           (o) => o.status !== "To'landi" && o.status !== 'Bekor qilindi'
         );
@@ -902,21 +837,17 @@ export async function updateOrderByAdmin(params: {
           .filter((o) => o.paymentStatus === "To'landi")
           .reduce((s, o) => s + o.totalAmount, 0);
 
-        batch.update(doc(db, 'tableSessions', order.tableSessionId), {
-          status: activeLeft.length === 0 ? 'Yopilgan' : 'Band',
-          orderCount: validOrders.length,
-          totalAmount: totalSum,
-          paidAmount: paidSum,
-          closedAtMillis: activeLeft.length === 0 ? Date.now() : 0,
-          updatedAt: serverTimestamp(),
-        });
+        session.status = activeLeft.length === 0 ? 'Yopilgan' : 'Band';
+        session.orderCount = validOrders.length;
+        session.totalAmount = totalSum;
+        session.paidAmount = paidSum;
+        session.closedAtMillis = activeLeft.length === 0 ? now : 0;
+        session.updatedAt = now;
       }
     }
 
-    await batch.commit();
-
     if (finalStatus === 'Bekor qilindi' || nextPaymentStatus === "To'landi") {
-      await writeAuditLog({
+      appendAuditEntry(db.auditLogs, {
         actorRole: 'ADMIN',
         actorName: params.actorName,
         action:
@@ -926,9 +857,7 @@ export async function updateOrderByAdmin(params: {
         details: `${order.orderNumber} (${order.waiterName}) — ${order.totalAmount.toLocaleString('uz-UZ')} so‘m · ${nextPaymentMethod}`,
       });
     }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `orders/${order.id}`);
-  }
+  });
 }
 
 export async function settleTableSessionOrders(params: {
@@ -938,7 +867,6 @@ export async function settleTableSessionOrders(params: {
   confirmDigitalPayment?: boolean;
   actorName: string;
 }): Promise<void> {
-  const uid = getCurrentUid();
   if (params.activeOrders.length === 0) return;
 
   const isImmediatePaid =
@@ -953,76 +881,67 @@ export async function settleTableSessionOrders(params: {
       ? 'Kutilmoqda'
       : "To'lanmagan";
 
-  const nowMs = isImmediatePaid ? Date.now() : 0;
+  const now = Date.now();
+  const paidAtMillis = isImmediatePaid ? now : 0;
 
-  try {
-    const batch = writeBatch(db);
+  updatePosDatabase((db) => {
     let totalSettled = 0;
 
-    for (const order of params.activeOrders) {
-      totalSettled += order.totalAmount;
-      const nextStatus: OrderStatus = isImmediatePaid ? "To'landi" : order.status;
+    for (const activeOrd of params.activeOrders) {
+      totalSettled += activeOrd.totalAmount;
+      const target = db.orders.find((o) => o.id === activeOrd.id);
+      if (!target) continue;
 
-      batch.update(doc(db, 'orders', order.id), {
-        status: nextStatus,
-        paymentMethod: params.paymentMethod,
-        paymentStatus: nextPaymentStatus,
-        paidAtMillis: nowMs,
-        updatedAt: serverTimestamp(),
-      });
+      const nextStatus: OrderStatus = isImmediatePaid ? "To'landi" : target.status;
+      const prevStatus = target.status;
 
-      const histId = generateSafeId('hist');
-      batch.set(doc(db, 'orders', order.id, 'history', histId), {
-        id: histId,
-        orderId: order.id,
+      target.status = nextStatus;
+      target.paymentMethod = params.paymentMethod;
+      target.paymentStatus = nextPaymentStatus;
+      target.paidAtMillis = paidAtMillis;
+      target.updatedAt = now;
+
+      const histEntry: OrderHistoryEntry = {
+        id: generateSafeId('hist'),
+        orderId: target.id,
         cafeId: CAFE_ID,
         action: `Stol hisobi: ${params.paymentMethod} (${nextPaymentStatus})`,
-        fromStatus: order.status,
+        fromStatus: prevStatus,
         toStatus: nextStatus,
         actorRole: 'ADMIN',
         actorName: sanitizeText(params.actorName, 80),
-        actorUid: uid,
+        actorUid: 'local_admin',
         note: 'Stol monitoringi orqali hisob-kitob qilindi',
-        createdAt: serverTimestamp(),
-      });
+        createdAt: now,
+      };
+      db.orderHistory[target.id] = [histEntry, ...(db.orderHistory[target.id] || [])];
     }
 
     if (params.session && isImmediatePaid) {
-      batch.update(doc(db, 'tableSessions', params.session.id), {
-        status: 'Yopilgan',
-        paidAmount: params.session.paidAmount + totalSettled,
-        closedAtMillis: Date.now(),
-        updatedAt: serverTimestamp(),
-      });
+      const targetSession = db.tableSessions.find((s) => s.id === params.session?.id);
+      if (targetSession) {
+        targetSession.status = 'Yopilgan';
+        targetSession.paidAmount = targetSession.paidAmount + totalSettled;
+        targetSession.closedAtMillis = now;
+        targetSession.updatedAt = now;
+      }
     }
 
-    await batch.commit();
-
     if (isImmediatePaid) {
-      await writeAuditLog({
+      appendAuditEntry(db.auditLogs, {
         actorRole: 'ADMIN',
         actorName: params.actorName,
         action: 'Stol hisobi yopildi',
         details: `${params.activeOrders[0]?.roomName || ''} ${params.activeOrders[0]?.tableNumber || ''} (${params.activeOrders.length} ta buyurtma) — ${totalSettled.toLocaleString('uz-UZ')} so‘m · ${params.paymentMethod}`,
       });
     }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, 'orders/batch-settle');
-  }
+  });
 }
 
 export async function fetchOrderHistory(orderId: string): Promise<OrderHistoryEntry[]> {
-  try {
-    const q = query(
-      collection(db, 'orders', orderId, 'history'),
-      orderBy('createdAt', 'desc'),
-      limit(30)
-    );
-    const snap = await getDocs(q);
-    return snap.docs.map((d) => d.data() as OrderHistoryEntry);
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, `orders/${orderId}/history`);
-  }
+  const db = loadPosDatabase();
+  const entries = db.orderHistory[orderId] || [];
+  return [...entries].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 30);
 }
 
 export async function createExpense(
@@ -1035,13 +954,13 @@ export async function createExpense(
   },
   actorName: string
 ): Promise<string> {
-  const uid = getCurrentUid();
   const id = generateSafeId('exp');
   const amount = Math.round(Number(params.amount) || 0);
   if (amount <= 0) throw new Error('Xarajat summasi 0 dan katta bo‘lishi kerak.');
+  const now = Date.now();
 
-  try {
-    await setDoc(doc(db, 'expenses', id), {
+  updatePosDatabase((db) => {
+    const newExpense: Expense = {
       id,
       cafeId: CAFE_ID,
       title: sanitizeText(params.title, 120),
@@ -1049,68 +968,31 @@ export async function createExpense(
       category: params.category,
       expenseDate: params.expenseDate,
       note: sanitizeText(params.note, 300),
-      createdByUid: uid,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-    await writeAuditLog({
+      createdByUid: 'local_admin',
+      createdAt: now,
+      updatedAt: now,
+    };
+    db.expenses.unshift(newExpense);
+
+    appendAuditEntry(db.auditLogs, {
       actorRole: 'ADMIN',
       actorName,
       action: 'Xarajat kiritildi',
       details: `${sanitizeText(params.title, 60)} (${params.category}): ${amount.toLocaleString('uz-UZ')} so‘m`,
     });
-    return id;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, `expenses/${id}`);
-  }
+  });
+
+  return id;
 }
 
 export async function deleteExpense(expense: Expense, actorName: string): Promise<void> {
-  try {
-    await deleteDoc(doc(db, 'expenses', expense.id));
-    await writeAuditLog({
+  updatePosDatabase((db) => {
+    db.expenses = db.expenses.filter((e) => e.id !== expense.id);
+    appendAuditEntry(db.auditLogs, {
       actorRole: 'ADMIN',
       actorName,
       action: 'Xarajat o‘chirildi',
       details: `${expense.title}: ${expense.amount.toLocaleString('uz-UZ')} so‘m`,
     });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, `expenses/${expense.id}`);
-  }
-}
-
-export async function createTerminalInvite(label: string, actorName: string): Promise<string> {
-  const uid = getCurrentUid();
-  const rand = Math.floor(1000 + Math.random() * 9000);
-  const code = `OTA-${rand}`;
-  try {
-    await setDoc(doc(db, 'terminalInvites', code), {
-      id: code,
-      cafeId: CAFE_ID,
-      code,
-      label: sanitizeText(label || 'Ofitsiant telefoni', 80),
-      isActive: true,
-      createdBy: uid,
-      createdAt: serverTimestamp(),
-    });
-    await writeAuditLog({
-      actorRole: 'ADMIN',
-      actorName,
-      action: 'Yangi terminal kodi yaratildi',
-      details: `Kod: ${code} (${label})`,
-    });
-    return code;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, `terminalInvites/${code}`);
-  }
-}
-
-export async function toggleTerminalInvite(code: string, isActive: boolean): Promise<void> {
-  try {
-    await updateDoc(doc(db, 'terminalInvites', code), {
-      isActive,
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, `terminalInvites/${code}`);
-  }
+  });
 }
